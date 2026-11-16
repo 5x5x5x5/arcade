@@ -2,7 +2,7 @@
 
 Vibe coded games. Every game is a single static HTML file — no build step, no dependencies.
 
-**Play: https://5x5x5x5.github.io/arcade/**
+**Play: https://danielsiegle.com/arcade/**
 
 The root `index.html` is the landing page that lists the games.
 
