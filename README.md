@@ -70,6 +70,23 @@ Difficulty knobs, at the top of the `<script>`: `COLS`/`ROWS` (board size),
 `START_TICK`, `MIN_TICK` and `SPEEDUP` (how fast it gets), and the `TOPPINGS`
 weights (raise 🍯's `w` for more bonus syrup).
 
+## Hyper Stack 4D (`hyper-stack/`)
+
+Falling blocks in a real four-dimensional well, 5 x 11 x 2 x 2.
+
+- The four boards on screen are one well. Left-right boards are the 3rd dimension
+  (Z), top-bottom boards are the 4th (W). Gravity pulls down in all of them.
+- Pieces start flat in one board. Tap a board (or `A`/`D`, `W`/`S`) to hop there.
+- **Z-spin** (`Q`) and **W-spin** (`E`) turn a piece through the extra dimensions so
+  it sits in two boards at once; **twist** (`R`) swaps its Z for W. These are true
+  quarter turns in the YZ/XZ, YW/XW and ZW planes, with wall kicks.
+- A full row in any one board clears. The same row in all four at once is a
+  Hyper Clear, worth far more.
+- Touch pad on phones and tablets; `←` `→` `↑` `↓` and Space on a keyboard; `P` pauses.
+
+Difficulty knobs, at the top of the `<script>`: `X`/`Y` (board size), `START_TICK`,
+`TICK_STEP`, `MIN_TICK` (speed curve) and `LINES_PER_LEVEL`.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the

@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Hyper Stack 4D</title>
+<meta name="description" content="Falling blocks in four dimensions: four boards, one well.">
+<meta name="theme-color" content="#8ED4F0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hyper Stack">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%8A%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sky1:#8ED4F0; --sky2:#C8ECF7;
+    --taxi:#FFC93C; --syrup:#6B3F17;
+    --cream:#FFF6E5; --coral:#FF7B54;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:'Nunito',sans-serif;
+    background:linear-gradient(var(--sky1), var(--sky2) 70%);
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh; overflow:hidden; touch-action:none;
+    user-select:none; -webkit-user-select:none;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{ text-align:center; padding:10px 10px 2px 10px; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700;
+    color:var(--syrup); font-size:clamp(1.25rem, 5.4vw, 1.9rem);
+    text-shadow:0 2px 0 #fff8;
+  }
+  h1 .d{ color:var(--coral); }
+  .hud{ display:flex; align-items:center; gap:8px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .badge{
+    background:var(--taxi); color:var(--syrup);
+    font-family:'Fredoka',sans-serif; font-weight:600;
+    font-size:1rem; padding:4px 12px; border-radius:14px;
+    border:3px solid var(--syrup); box-shadow:0 3px 0 var(--syrup);
+    min-width:70px; text-align:center;
+  }
+  .badge.alt{ background:var(--cream); }
+  .next{
+    background:var(--cream); border:3px solid var(--syrup); border-radius:14px;
+    box-shadow:0 3px 0 var(--syrup); padding:3px 6px; display:flex; align-items:center; gap:4px;
+    font-family:'Fredoka',sans-serif; font-weight:600; color:var(--syrup); font-size:.8rem;
+  }
+  .next canvas{ display:block; }
+  .btn{
+    background:var(--cream); border:3px solid var(--syrup);
+    border-radius:12px; font-size:1.05rem; padding:3px 9px;
+    box-shadow:0 3px 0 var(--syrup); cursor:pointer; text-decoration:none;
+    color:var(--syrup); font-family:'Fredoka',sans-serif; font-weight:600;
+  }
+  .btn:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--syrup); }
+  .btn:focus-visible{ outline:3px solid var(--coral); outline-offset:2px; }
+  .home{ position:fixed; left:10px; top:calc(10px + env(safe-area-inset-top)); z-index:6; }
+
+  #wrap{ position:relative; margin-top:8px; }
+  #board{ display:block; }
+  #toast{
+    position:absolute; left:50%; top:42%;
+    transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700;
+    font-size:clamp(1.2rem, 6vw, 2rem);
+    color:#fff; background:var(--coral);
+    padding:8px 20px; border-radius:20px;
+    border:4px solid var(--syrup); box-shadow:0 5px 0 var(--syrup);
+    pointer-events:none; white-space:nowrap; z-index:3;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-4deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  #overlay{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:#6B3F1744; z-index:8; padding:16px;
+  }
+  #overlay.hidden{ display:none; }
+  .card{
+    background:var(--cream); border:4px solid var(--syrup); border-radius:20px;
+    box-shadow:0 6px 0 var(--syrup); padding:16px 20px; text-align:center; max-width:400px;
+  }
+  .card .big{ font-size:2.2rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; color:var(--syrup); font-size:1.35rem; margin-top:2px; }
+  .card p{ color:var(--syrup); font-weight:800; margin-top:6px; opacity:.88; font-size:.93rem; line-height:1.35; }
+  .card ul{ text-align:left; color:var(--syrup); font-weight:800; font-size:.88rem; margin:8px 0 0 18px; line-height:1.45; }
+  .card .btn{ margin-top:12px; font-size:1.15rem; padding:6px 18px; background:var(--taxi); }
+  kbd{
+    font-family:'Fredoka',sans-serif; background:#fff; border:2px solid var(--syrup);
+    border-radius:6px; padding:0 5px; font-size:.82em;
+  }
+
+  .pad{ display:grid; grid-template-columns:repeat(4, 64px); gap:6px; margin-top:10px; }
+  .pad button{
+    height:46px; font-size:1.25rem; background:var(--cream); color:var(--syrup);
+    border:3px solid var(--syrup); border-radius:14px; box-shadow:0 3px 0 var(--syrup);
+    cursor:pointer; touch-action:none;
+    font-family:'Fredoka',sans-serif; font-weight:600; line-height:1;
+  }
+  .pad button small{ display:block; font-size:.6rem; opacity:.75; margin-top:1px; }
+  .pad button:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--syrup); background:var(--taxi); }
+  .pad .hyper{ background:#E9DDFF; }
+  .hint{ color:var(--syrup); opacity:.65; font-weight:800; font-size:.76rem; margin-top:8px; text-align:center; padding:0 10px; }
+  .hint.keys{ display:none; }
+  @media (hover:hover) and (pointer:fine){ .pad{ display:none; } .hint.keys{ display:block; } .hint.touch{ display:none; } }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Hyper Stack <span class="d">4D</span></h1>
+  <div class="hud">
+    <div class="badge" id="score">0</div>
+    <div class="badge alt" id="level">Lv 1</div>
+    <div class="next">next <canvas id="next" width="64" height="34"></canvas></div>
+    <button class="btn" id="help" aria-label="How to play">?</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+
+<div id="wrap">
+  <canvas id="board"></canvas>
+  <div id="toast" role="status"></div>
+</div>
+
+<div class="pad" aria-label="Controls">
+  <button data-act="spinZ" class="hyper" aria-label="Spin through Z">↔️<small>Z-spin</small></button>
+  <button data-act="rotate" aria-label="Rotate">🔄<small>turn</small></button>
+  <button data-act="spinW" class="hyper" aria-label="Spin through W">↕️<small>W-spin</small></button>
+  <button data-act="twist" class="hyper" aria-label="Twist Z into W">🌀<small>twist</small></button>
+  <button data-act="left" data-repeat aria-label="Left">⬅️</button>
+  <button data-act="down" data-repeat aria-label="Down">⬇️</button>
+  <button data-act="right" data-repeat aria-label="Right">➡️</button>
+  <button data-act="drop" aria-label="Drop">⏬<small>drop</small></button>
+</div>
+<div class="hint touch">Tap a board to hop the piece there</div>
+<div class="hint keys">← → move · ↑ turn · ↓ / Space drop · A D hop Z · W S hop W · Q Z-spin · E W-spin · R twist · P pause</div>
+
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* ---------- tuning knobs ---------- */
+const X = 5, Y = 11;          // each board is X wide and Y tall
+const Z = 2, W4 = 2;          // ...and there are Z x W4 boards: the 3rd and 4th dimensions
+const START_TICK = 900;       // ms per fall step on level 1
+const TICK_STEP  = 70;        // ms faster per level
+const MIN_TICK   = 160;
+const LINES_PER_LEVEL = 6;
+
+// Pieces start flat in one board, like the classic seven. Cells are [x, y].
+const SHAPES = {
+  I:{c:[[0,0],[1,0],[2,0],[3,0]], p:1, col:'#5BC0EB'},
+  O:{c:[[0,0],[1,0],[0,1],[1,1]], p:0, col:'#FFC93C'},
+  T:{c:[[0,0],[1,0],[2,0],[1,1]], p:1, col:'#B48CF2'},
+  L:{c:[[0,0],[1,0],[2,0],[0,1]], p:1, col:'#F2A65A'},
+  J:{c:[[0,0],[1,0],[2,0],[2,1]], p:1, col:'#6C8CFF'},
+  S:{c:[[1,0],[2,0],[0,1],[1,1]], p:0, col:'#5BC98F'},
+  Z:{c:[[0,0],[1,0],[1,1],[2,1]], p:1, col:'#FF7B54'},
+};
+const NAMES = Object.keys(SHAPES);
+const AX = {x:0, y:1, z:2, w:3};
+const SIZE = [X, Y, Z, W4];
+// Tried in order after a rotation that doesn't fit where it is.
+const KICKS = [[0,0,0,0],[1,0,0,0],[-1,0,0,0],[0,0,1,0],[0,0,-1,0],[0,0,0,1],[0,0,0,-1],
+  [0,0,1,1],[0,0,-1,-1],[0,0,1,-1],[0,0,-1,1],[1,0,1,0],[-1,0,1,0],[1,0,-1,0],[-1,0,-1,0],
+  [1,0,0,1],[-1,0,0,1],[1,0,0,-1],[-1,0,0,-1],[0,-1,0,0],[2,0,0,0],[-2,0,0,0]];
+
+/* ---------- state ---------- */
+let grid, piece, nextName, bag, score, lines, level, tick, acc, last;
+let running = false, paused = false, dead = false, home = [0,0];
+let best = 0;
+try{ best = +localStorage.getItem('hyperStackBest') || 0; }catch(e){}
+
+const idx = (x,y,z,w) => ((w*Z + z)*Y + y)*X + x;
+function cellAt(c){ return grid[idx(c[0],c[1],c[2],c[3])]; }
+function fits(cells){
+  for(const c of cells){
+    for(let a=0;a<4;a++) if(c[a] < 0 || c[a] >= SIZE[a]) return false;
+    if(cellAt(c)) return false;
+  }
+  return true;
+}
+function shifted(cells, d){ return cells.map(c => [c[0]+d[0], c[1]+d[1], c[2]+d[2], c[3]+d[3]]); }
+
+function drawName(){
+  if(!bag || !bag.length){
+    bag = [...NAMES];
+    for(let i=bag.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [bag[i],bag[j]] = [bag[j],bag[i]]; }
+  }
+  return bag.pop();
+}
+function spawn(){
+  const name = nextName || drawName();
+  nextName = drawName();
+  const sh = SHAPES[name];
+  const wide = Math.max(...sh.c.map(c=>c[0])) + 1;
+  const ox = Math.floor((X - wide)/2);
+  // start in the board the last piece was in; if that's full, try the others
+  const boards = [home, ...[[0,0],[1,0],[0,1],[1,1]].filter(b => b[0]!==home[0] || b[1]!==home[1])];
+  for(const [z,w] of boards){
+    const cells = sh.c.map(c => [c[0]+ox, c[1], z, w]);
+    if(fits(cells)){ piece = {name, col:sh.col, cells, pivot:sh.p}; drawNext(); return true; }
+  }
+  piece = null;
+  return false;
+}
+
+/* ---------- moves ---------- */
+function tryMove(d){
+  if(!piece) return false;
+  const c = shifted(piece.cells, d);
+  if(!fits(c)) return false;
+  piece.cells = c; return true;
+}
+// Rotate a quarter turn in the plane of axes a and b, about the pivot cell.
+function tryRotate(a, b){
+  if(!piece) return false;
+  if(piece.name === 'O' && a === 0 && b === 1) return false;
+  const p = piece.cells[piece.pivot];
+  const rot = piece.cells.map(c => {
+    const n = c.slice(), da = c[a]-p[a], db = c[b]-p[b];
+    n[a] = p[a] - db; n[b] = p[b] + da;
+    return n;
+  });
+  for(const k of KICKS){
+    const c = shifted(rot, k);
+    if(fits(c)){ piece.cells = c; return true; }
+  }
+  return false;
+}
+// Slide along the 3rd or 4th dimension. Those are only 2 deep, so "hop" just
+// goes whichever way there is room.
+function hop(axis){
+  const d = [0,0,0,0];
+  d[axis] = 1; if(tryMove(d)) return true;
+  d[axis] = -1; return tryMove(d);
+}
+function hopTo(z, w){
+  if(!piece) return false;
+  const minZ = Math.min(...piece.cells.map(c=>c[2])), maxZ = Math.max(...piece.cells.map(c=>c[2]));
+  const minW = Math.min(...piece.cells.map(c=>c[3])), maxW = Math.max(...piece.cells.map(c=>c[3]));
+  const dz = maxZ > minZ ? 0 : z - minZ, dw = maxW > minW ? 0 : w - minW;
+  if(!dz && !dw) return false;
+  return tryMove([0,0,dz,dw]) || (dz && tryMove([0,0,dz,0])) || (dw && tryMove([0,0,0,dw])) || false;
+}
+function ghostCells(){
+  let c = piece.cells;
+  for(;;){ const n = shifted(c, [0,1,0,0]); if(!fits(n)) return c; c = n; }
+}
+
+function lock(){
+  for(const c of piece.cells) grid[idx(c[0],c[1],c[2],c[3])] = piece.col;
+  home = [piece.cells[piece.pivot][2], piece.cells[piece.pivot][3]];
+  ping(220, .06, 0, 'triangle');
+  piece = null;
+  clearLines();
+  if(!spawn()) gameOver();
+}
+function clearLines(){
+  let cleared = 0, hyper = 0;
+  // check rows from the bottom; a row clears inside one board when all X cells are full
+  for(let y=Y-1; y>=0; y--){
+    const full = [];
+    for(let w=0;w<W4;w++) for(let z=0;z<Z;z++){
+      let ok = true;
+      for(let x=0;x<X;x++) if(!grid[idx(x,y,z,w)]){ ok = false; break; }
+      if(ok) full.push([z,w]);
+    }
+    if(!full.length) continue;
+    if(full.length === Z*W4) hyper++;
+    for(const [z,w] of full){
+      for(let yy=y; yy>0; yy--) for(let x=0;x<X;x++) grid[idx(x,yy,z,w)] = grid[idx(x,yy-1,z,w)];
+      for(let x=0;x<X;x++) grid[idx(x,0,z,w)] = null;
+      cleared++;
+    }
+    y++;   // rows above just dropped into this one: look at it again
+  }
+  if(!cleared) return;
+  lines += cleared;
+  score += [0,100,300,500,800][Math.min(cleared,4)] * level + Math.max(0, cleared-4)*250*level + hyper*2000*level;
+  if(hyper){ toast('HYPER CLEAR! 🌌'); [523,659,784,1047,1319,1568].forEach((f,i)=>ping(f,.14,i*.07)); }
+  else if(cleared >= 3){ toast(cleared + ' lines! ✨'); [523,659,784,1047].forEach((f,i)=>ping(f,.1,i*.07)); }
+  else { ping(660,.08); ping(880,.1,.07); }
+  const nl = 1 + Math.floor(lines / LINES_PER_LEVEL);
+  if(nl > level){ level = nl; tick = Math.max(MIN_TICK, START_TICK - (level-1)*TICK_STEP); setTimeout(()=>toast('Level ' + level + '!'), 900); }
+  updateHud();
+}
+function step(){
+  if(!tryMove([0,1,0,0])) lock();
+}
+function hardDrop(){
+  if(!piece) return;
+  let n = 0;
+  while(tryMove([0,1,0,0])) n++;
+  score += n*2;
+  lock(); acc = 0; updateHud();
+}
+
+const ACTIONS = {
+  left:  () => tryMove([-1,0,0,0]),
+  right: () => tryMove([1,0,0,0]),
+  down:  () => { if(tryMove([0,1,0,0])){ score++; acc = 0; updateHud(); return true; } return false; },
+  drop:  hardDrop,
+  rotate:() => tryRotate(0,1),
+  // Z and W are only 2 deep, so tip the piece's height into the extra dimension
+  // first (that usually fits); fall back to turning its width into it.
+  spinZ: () => tryRotate(1,2) || tryRotate(0,2),
+  spinW: () => tryRotate(1,3) || tryRotate(0,3),
+  twist: () => tryRotate(2,3),
+  hopZ:  () => hop(2),
+  hopW:  () => hop(3),
+};
+function act(name){
+  if(!running || paused || dead || !piece) return;
+  const ok = ACTIONS[name]();
+  if(name !== 'drop' && name !== 'down') ping(ok ? 520 : 160, .04, 0, ok ? 'triangle' : 'square', ok ? .08 : .05);
+  draw();
+}
+
+/* ---------- input ---------- */
+const KEYS = {arrowleft:'left', arrowright:'right', arrowdown:'down', arrowup:'rotate', x:'rotate',
+  ' ':'drop', a:'hopZ', d:'hopZ', w:'hopW', s:'hopW', q:'spinZ', e:'spinW', r:'twist'};
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if(!running || dead){ if(k === ' ' || k === 'enter'){ e.preventDefault(); start(); } return; }
+  if(k === 'p' || k === 'escape'){ togglePause(); return; }
+  if(KEYS[k]){ e.preventDefault(); if(e.repeat && !['left','right','down'].includes(KEYS[k])) return; act(KEYS[k]); }
+});
+document.querySelectorAll('.pad button').forEach(b => {
+  let timer = 0;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); timer = 0; };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); act(b.dataset.act);
+    if('repeat' in b.dataset){ stop(); timer = setTimeout(() => { timer = setInterval(() => act(b.dataset.act), 70); }, 220); }
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+});
+
+/* ---------- sound ---------- */
+let audio = null, muted = false;
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', () => { muted = !muted; soundBtn.textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='square', vol=.09){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t = audio.currentTime + delay;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(.001, t+len);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t+len);
+  }catch(e){}
+}
+
+/* ---------- toast, cards ---------- */
+const toastEl = document.getElementById('toast');
+let toastTimer = 0;
+function toast(msg){
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100);
+}
+const overlay = document.getElementById('overlay'), card = document.getElementById('card');
+function showCard(html, label, onGo){
+  card.innerHTML = html;
+  const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = label;
+  btn.addEventListener('click', onGo);
+  card.appendChild(btn);
+  overlay.classList.remove('hidden');
+}
+const HOW = `
+  <ul>
+    <li>The four boards are <b>one 4D well</b>. Left–right boards are the 3rd dimension (Z), top–bottom boards are the 4th (W).</li>
+    <li>Pieces fall in every board at once. <b>Tap a board</b> (or <kbd>A</kbd><kbd>D</kbd> / <kbd>W</kbd><kbd>S</kbd>) to hop the piece there.</li>
+    <li><b>Z-spin</b> and <b>W-spin</b> turn the piece through the extra dimensions, so it pokes into two boards. <b>Twist</b> swaps Z for W.</li>
+    <li>Fill a row in any board to clear it. Clear the same row in all four at once for a <b>Hyper Clear</b>.</li>
+  </ul>`;
+function showMenu(){
+  showCard(`<div class="big">🧊🌌</div><h2>Hyper Stack 4D</h2>
+    <p>Falling blocks, in four dimensions.</p>${HOW}${best ? `<p>⭐ Best ${best}</p>` : ''}`, 'Start', start);
+}
+function updateHud(){
+  document.getElementById('score').textContent = score;
+  document.getElementById('level').textContent = 'Lv ' + level;
+}
+
+/* ---------- flow ---------- */
+function start(){
+  grid = new Array(X*Y*Z*W4).fill(null);
+  score = 0; lines = 0; level = 1; tick = START_TICK; acc = 0;
+  bag = null; nextName = null; home = [0,0];
+  dead = false; paused = false; running = true;
+  overlay.classList.add('hidden');
+  spawn(); updateHud(); last = performance.now();
+  ping(523,.08); ping(784,.1,.08);
+  draw();
+}
+function togglePause(){
+  if(!running || dead) return;
+  paused = !paused;
+  if(paused) showCard(`<div class="big">☕</div><h2>Paused</h2>${HOW}`, 'Resume', togglePause);
+  else { overlay.classList.add('hidden'); last = performance.now(); }
+}
+document.getElementById('help').addEventListener('click', () => {
+  if(running && !dead){ if(!paused) togglePause(); } else showMenu();
+});
+function gameOver(){
+  dead = true; running = false;
+  ping(330,.15,0,'sawtooth'); ping(247,.2,.14,'sawtooth'); ping(165,.3,.3,'sawtooth');
+  let msg = `Score <b>${score}</b> · ${lines} line${lines===1?'':'s'} · level ${level}`;
+  if(score > best){
+    best = score;
+    try{ localStorage.setItem('hyperStackBest', best); }catch(e){}
+    msg += '<br>⭐ New best!';
+  } else if(best) msg += `<br>Best ${best}`;
+  setTimeout(() => showCard(`<div class="big">🫠</div><h2>The well overflowed!</h2><p>${msg}</p>`, 'Again', start), 400);
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden && running && !paused && !dead) togglePause(); });
+
+/* ---------- render ---------- */
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const nextCv = document.getElementById('next'), nctx = nextCv.getContext('2d');
+let CELL = 20, GAP = 14, LM = 16, TM = 16;
+const fine = matchMedia('(hover:hover) and (pointer:fine)');
+function resize(){
+  const reserved = fine.matches ? 190 : 300;
+  const byW = (innerWidth - 24 - GAP - LM) / (Z*X);
+  const byH = (innerHeight - reserved - GAP - TM) / (W4*Y);
+  CELL = Math.max(11, Math.min(34, Math.floor(Math.min(byW, byH))));
+  const w = LM + Z*X*CELL + (Z-1)*GAP + 8, h = TM + W4*Y*CELL + (W4-1)*GAP + 8;
+  const DPR = Math.min(devicePixelRatio||1, 2);
+  cv.width = w*DPR; cv.height = h*DPR;
+  cv.style.width = w+'px'; cv.style.height = h+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  draw();
+}
+const boardX = z => LM + 2 + z*(X*CELL + GAP);
+const boardY = w => TM + 2 + w*(Y*CELL + GAP);
+function block(c, x, y, s, col, alpha=1){
+  const r = Math.max(2, s*.2), pad = Math.max(.5, s*.04);
+  c.globalAlpha = alpha;
+  c.fillStyle = col;
+  c.beginPath(); c.roundRect(x+pad, y+pad, s-2*pad, s-2*pad, r); c.fill();
+  c.strokeStyle = '#6B3F17'; c.lineWidth = Math.max(1, s*.08); c.stroke();
+  c.fillStyle = '#ffffff66';
+  c.beginPath(); c.roundRect(x+s*.2, y+s*.16, s*.32, s*.16, s*.08); c.fill();
+  c.globalAlpha = 1;
+}
+function draw(){
+  if(!grid) return;
+  const w = cv.width, h = cv.height;
+  ctx.clearRect(0,0,w,h);
+  const active = new Set(piece ? piece.cells.map(c => c[2]+','+c[3]) : []);
+  // axis labels
+  ctx.fillStyle = '#6B3F17'; ctx.font = '700 11px Fredoka, sans-serif'; ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText('Z  →', boardX(0) + (Z*X*CELL + (Z-1)*GAP)/2, TM/2);
+  ctx.save(); ctx.translate(LM/2, boardY(0) + (W4*Y*CELL + (W4-1)*GAP)/2); ctx.rotate(Math.PI/2);
+  ctx.fillText('W  →', 0, 0); ctx.restore();
+
+  for(let wv=0; wv<W4; wv++) for(let z=0; z<Z; z++){
+    const bx = boardX(z), by = boardY(wv), bw = X*CELL, bh = Y*CELL;
+    const on = active.has(z+','+wv);
+    ctx.fillStyle = '#FFF6E5';
+    ctx.beginPath(); ctx.roundRect(bx-2, by-2, bw+4, bh+4, 10); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.clip();
+    for(let y=0;y<Y;y++) for(let x=0;x<X;x++){
+      if((x+y)%2===0){ ctx.fillStyle = '#F9E7C8'; ctx.fillRect(bx+x*CELL, by+y*CELL, CELL, CELL); }
+      const col = grid[idx(x,y,z,wv)];
+      if(col) block(ctx, bx+x*CELL, by+y*CELL, CELL, col);
+    }
+    ctx.restore();
+    ctx.lineWidth = on ? 4 : 3;
+    ctx.strokeStyle = on ? '#FF7B54' : '#6B3F17';
+    ctx.beginPath(); ctx.roundRect(bx-2, by-2, bw+4, bh+4, 10); ctx.stroke();
+  }
+  if(piece){
+    for(const c of ghostCells()) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, piece.col, .28);
+    for(const c of piece.cells) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, piece.col);
+  }
+}
+function drawNext(){
+  nctx.clearRect(0,0,nextCv.width,nextCv.height);
+  const sh = SHAPES[nextName], s = 14;
+  const wide = Math.max(...sh.c.map(c=>c[0]))+1, tall = Math.max(...sh.c.map(c=>c[1]))+1;
+  const ox = (nextCv.width - wide*s)/2, oy = (nextCv.height - tall*s)/2;
+  for(const c of sh.c) block(nctx, ox+c[0]*s, oy+c[1]*s, s, sh.col);
+}
+cv.addEventListener('pointerdown', e => {
+  if(!running || paused || dead) return;
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  for(let wv=0; wv<W4; wv++) for(let z=0; z<Z; z++){
+    const bx = boardX(z), by = boardY(wv);
+    if(px >= bx && px < bx+X*CELL && py >= by && py < by+Y*CELL){
+      const ok = hopTo(z, wv);
+      if(ok) ping(520, .04, 0, 'triangle', .08);
+      draw(); return;
+    }
+  }
+});
+
+/* ---------- loop ---------- */
+function frame(now){
+  if(running && !paused){
+    acc += Math.max(0, Math.min(250, now - last));   // never negative, never a huge catch-up
+    while(acc >= tick && running){ acc -= tick; step(); }
+    draw();
+  }
+  last = now;
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', resize);
+grid = new Array(X*Y*Z*W4).fill(null);
+resize();
+showMenu();
+last = performance.now();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
