@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Versor</title>
+<meta name="description" content="A quaternion puzzle. Turn the cube, mind the order, and watch the belt.">
+<meta name="theme-color" content="#05030F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Versor">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%B2%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#19F0FF; --hot:#FF2BD6; --bg:#0D0720; --gold:#FFE94A; --x:#FF4D6D; --y:#39FF88; --z:#3D9BFF; --d:#C45BFF; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:'Nunito',sans-serif; color:var(--ink);
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD62b 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A);
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh; overflow:hidden; touch-action:manipulation;
+    user-select:none; -webkit-user-select:none;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{ text-align:center; padding:10px 10px 0; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+    font-size:clamp(1.2rem, 5.2vw, 1.8rem); text-shadow:0 0 10px var(--ink), 0 0 22px #19F0FF88;
+  }
+  .hud{ display:flex; align-items:center; gap:6px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .badge, .btn{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.95rem;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); border-radius:12px;
+    padding:4px 10px; box-shadow:0 0 10px #19F0FF66, inset 0 0 8px #19F0FF22;
+  }
+  .badge.gold{ color:var(--gold); border-color:var(--gold); box-shadow:0 0 10px #FFE94A66; }
+  .btn{ cursor:pointer; text-decoration:none; }
+  .btn:active{ transform:translateY(2px); background:#19F0FF33; }
+  .btn:focus-visible{ outline:3px solid var(--hot); outline-offset:2px; }
+  .btn:disabled{ opacity:.35; }
+  .home{ position:fixed; left:10px; top:calc(10px + env(safe-area-inset-top)); z-index:6; }
+
+  #wrap{ position:relative; margin-top:4px; }
+  canvas{ display:block; }
+  #readout{
+    font-family:'Fredoka',sans-serif; font-weight:600; text-align:center;
+    font-size:clamp(.9rem, 3.8vw, 1.1rem); min-height:2.7em; line-height:1.3; padding:0 10px;
+  }
+  #readout .q{ color:#fff; text-shadow:0 0 8px #ffffff66; }
+  #readout .sub{ display:block; font-size:.78em; opacity:.8; font-family:'Nunito',sans-serif; font-weight:800; }
+  #readout .x{ color:var(--x); } #readout .y{ color:var(--y); } #readout .z{ color:var(--z); }
+
+  .moves{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:6px; padding:0 8px; }
+  .move{
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:1.25rem; line-height:1;
+    min-width:58px; padding:8px 8px 6px; border-radius:14px; cursor:pointer;
+    background:#12082A; border:2px solid var(--c); color:var(--c);
+    box-shadow:0 0 12px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 8px color-mix(in srgb, var(--c) 18%, transparent);
+  }
+  .move small{ display:block; font-size:.56rem; opacity:.85; margin-top:3px; font-family:'Nunito',sans-serif; font-weight:800; }
+  .move:active{ transform:translateY(2px); background:color-mix(in srgb, var(--c) 25%, #12082A); }
+  .tools{ display:flex; gap:8px; justify-content:center; margin-top:8px; }
+  #lesson{
+    max-width:520px; margin:8px 12px 0; padding:8px 12px; text-align:center;
+    font-weight:800; font-size:.86rem; line-height:1.35; color:#D9F9FF;
+    border:1px dashed #19F0FF66; border-radius:12px; background:#0D072088;
+  }
+  #lesson b{ color:var(--gold); }
+
+  #toast{
+    position:absolute; left:50%; top:9%; transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:clamp(1.2rem, 6vw, 1.9rem);
+    color:#05030F; background:var(--hot); padding:8px 20px; border-radius:18px;
+    box-shadow:0 0 18px var(--hot); pointer-events:none; white-space:nowrap; z-index:3;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-4deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#05030Fd9; z-index:8; padding:14px; }
+  #overlay.hidden{ display:none; }
+  .card{
+    background:var(--bg); border:2px solid var(--ink); border-radius:18px; padding:16px 18px;
+    box-shadow:0 0 18px #19F0FF88; text-align:center; max-width:440px; max-height:92vh; overflow:auto;
+  }
+  .card .big{ font-size:2.1rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; font-size:1.35rem; margin-top:2px; text-shadow:0 0 10px #19F0FF88; }
+  .card p{ font-weight:800; margin-top:6px; font-size:.92rem; line-height:1.38; color:#D9F9FF; }
+  .card p b{ color:var(--gold); }
+  .card .go{ margin-top:12px; font-size:1.1rem; padding:6px 18px; background:var(--hot); color:#05030F; border-color:var(--hot); box-shadow:0 0 14px var(--hot); }
+  .card .row{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .stars{ font-size:1.7rem; letter-spacing:4px; margin-top:6px; color:var(--gold); text-shadow:0 0 10px var(--gold); }
+  .grid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:12px; }
+  .lv{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:1rem; padding:8px 2px 6px; border-radius:12px; cursor:pointer;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); box-shadow:0 0 8px #19F0FF55;
+  }
+  .lv.spin{ border-color:var(--hot); color:var(--hot); box-shadow:0 0 8px #FF2BD655; }
+  .lv small{ display:block; font-size:.62rem; color:var(--gold); min-height:1em; letter-spacing:1px; }
+  body::before{ content:''; position:fixed; inset:0; pointer-events:none; z-index:7; background:repeating-linear-gradient(transparent 0 2px, #00000028 2px 3px); }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Versor</h1>
+  <div class="hud">
+    <div class="badge" id="lvName">1</div>
+    <div class="badge gold" id="count">0 / 1</div>
+    <button class="btn" id="levelsBtn">Levels</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+
+<div id="wrap">
+  <canvas id="view"></canvas>
+  <div id="toast" role="status"></div>
+</div>
+<div id="readout"></div>
+<div class="moves" id="moves"></div>
+<div class="tools">
+  <button class="btn" id="undo">↩ Undo</button>
+  <button class="btn" id="reset">⟲ Reset</button>
+</div>
+<div id="lesson"></div>
+
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* ================= quaternion maths: q = [w, x, y, z] ================= */
+const S = Math.SQRT1_2;
+const ID = [1,0,0,0];
+function mul(a, b){
+  return [
+    a[0]*b[0] - a[1]*b[1] - a[2]*b[2] - a[3]*b[3],
+    a[0]*b[1] + a[1]*b[0] + a[2]*b[3] - a[3]*b[2],
+    a[0]*b[2] - a[1]*b[3] + a[2]*b[0] + a[3]*b[1],
+    a[0]*b[3] + a[1]*b[2] - a[2]*b[1] + a[3]*b[0],
+  ];
+}
+const neg = q => q.map(v => -v);
+function axisAngle(ax, deg){
+  const n = Math.hypot(ax[0],ax[1],ax[2]), h = deg*Math.PI/360, s = Math.sin(h)/n;
+  return [Math.cos(h), ax[0]*s, ax[1]*s, ax[2]*s];
+}
+// rotate vector v by unit quaternion q
+function rot(q, v){
+  const [w,x,y,z] = q;
+  const cx = y*v[2]-z*v[1], cy = z*v[0]-x*v[2], cz = x*v[1]-y*v[0];
+  const dx = y*cz-z*cy,   dy = z*cx-x*cz,   dz = x*cy-y*cx;
+  return [v[0]+2*(w*cx+dx), v[1]+2*(w*cy+dy), v[2]+2*(w*cz+dz)];
+}
+// q^t: the same axis, t times the angle. At q = -1 the axis is undefined, so the caller supplies one.
+function qpow(q, t, fallback){
+  const w = Math.max(-1, Math.min(1, q[0]));
+  const th = Math.acos(w), n = Math.hypot(q[1],q[2],q[3]);
+  let ax = n > 1e-6 ? [q[1]/n, q[2]/n, q[3]/n] : (fallback || [0,1,0]);
+  const s = Math.sin(th*t);
+  return [Math.cos(th*t), ax[0]*s, ax[1]*s, ax[2]*s];
+}
+// Every state in this game is one of 48 exact quaternions (the binary octahedral group),
+// so snap away float drift after each multiply.
+const EXACT = [0, .5, S, 1];
+function snap(q){
+  return q.map(v => { const a = Math.abs(v); let best = 0; for(const e of EXACT) if(Math.abs(a-e) < Math.abs(a-best)) best = e; return v < 0 ? -best : best; });
+}
+const key = q => q.map(v => Math.round(v*1000) + 0).join(',');
+
+/* ================= moves ================= */
+const MOVES = {
+  'X':  {q:axisAngle([1,0,0], 90),  c:'var(--x)', hex:'#FF4D6D', sub:'90° about x', ax:[1,0,0]},
+  'Y':  {q:axisAngle([0,1,0], 90),  c:'var(--y)', hex:'#39FF88', sub:'90° about y', ax:[0,1,0]},
+  'Z':  {q:axisAngle([0,0,1], 90),  c:'var(--z)', hex:'#3D9BFF', sub:'90° about z', ax:[0,0,1]},
+  "X'": {q:axisAngle([1,0,0], -90), c:'var(--x)', hex:'#FF4D6D', sub:'−90° about x', ax:[1,0,0]},
+  "Y'": {q:axisAngle([0,1,0], -90), c:'var(--y)', hex:'#39FF88', sub:'−90° about y', ax:[0,1,0]},
+  "Z'": {q:axisAngle([0,0,1], -90), c:'var(--z)', hex:'#3D9BFF', sub:'−90° about z', ax:[0,0,1]},
+  'D':  {q:axisAngle([1,1,1], 120), c:'var(--d)', hex:'#C45BFF', sub:'120° about corner', ax:[1,1,1].map(v => v/Math.sqrt(3))},
+};
+// World-frame rotation r applied to orientation q is the product r·q.
+const apply = (q, m) => snap(mul(MOVES[m].q, q));
+const run = (seq, from=ID) => seq.reduce((q, m) => apply(q, m), from);
+
+/* ================= levels ================= */
+// start/target are move sequences from the identity. spin: the belt is on and the SIGN of q must match too.
+const LEVELS = [
+  {name:'Quarter turn', moves:['X'], target:['X'],
+   lesson:'A unit quaternion <b>q = w + xi + yj + zk</b> is a rotation. The axis lives in (x, y, z) and <b>half</b> the angle lives in w. Tap <b>X</b> to match the target cube.'},
+  {name:'Half turn', moves:['X'], target:['X','X'],
+   lesson:'Two quarter turns multiply into a half turn. Watch the readout: at 180° the real part <b>w hits 0</b> and q is pure <b>i</b>.'},
+  {name:'X then Y', moves:['X','Y'], target:['X','Y'],
+   lesson:'Doing one rotation after another is just <b>multiplying</b> quaternions. Newest goes on the left: X then Y is <b>Y·X</b>.'},
+  {name:'Order matters', moves:['X','Y'], target:['Y','X'],
+   lesson:'Same two moves, other order, different cube. Quaternions <b>don’t commute</b>: ij = k but ji = −k.'},
+  {name:'No Z? No problem', moves:['X',"X'",'Y'], target:['Z'],
+   lesson:'There is no Z button. Build a z-turn from x- and y-turns. Hint: tip the cube over, turn it, tip it back. That sandwich is called <b>conjugation</b>.'},
+  {name:'Undo it', moves:['X','Y'], start:['X','Y','X'], target:[],
+   lesson:'The cube is scrambled; bring it home to q = 1. The inverse of a unit quaternion is its <b>conjugate</b>: flip the sign of x, y, z.'},
+  {name:'Corner spin', moves:['D'], target:['D','D'],
+   lesson:'<b>D</b> turns 120° about the cube’s corner (1,1,1). It cycles the axes x → y → z. Its quaternion is the tidy <b>½ + ½i + ½j + ½k</b>.'},
+  {name:'Two tools', moves:['D','X'], target:['X','Y','Z'],
+   lesson:'With only a corner spin and an x-turn you can reach <b>all 24</b> orientations of a cube. Find this one.'},
+  {name:'The belt', moves:['X'], start:['X','X','X','X'], target:[], spin:true,
+   lesson:'This cube was turned a full 360°. It looks home, but <b>q = −1</b> and its belt is twisted. q and −q are the same orientation: the <b>double cover</b>. Untwist the belt.'},
+  {name:'720°', moves:['X','Y'], start:[], target:['X','X','X','X','Y'], spin:true,
+   lesson:'From now on the belt counts: you must match the <b>sign</b> of q, not just the look. The target here is −(a y-turn).'},
+  {name:'Corner belt', moves:['D','X'], start:[], target:['D','D','D'], spin:true,
+   lesson:'The target is home with a twisted belt: <b>q = −1</b>. Four x-turns would do it. There is a quicker way.'},
+  {name:'Spinor', moves:['X','Y'], start:[], target:['X','X','X','X','X','X','Y'], spin:true,
+   lesson:'The final exam. Three moves will make it <b>look</b> right, with the wrong sign. Find the route that lands on the right one. Electrons really work like this: they need <b>720°</b> to come back to themselves.'},
+  {name:'The lab', moves:['X','Y','Z',"X'","Y'","Z'",'D'], lab:true, spin:true,
+   lesson:'Free play. Try X·X·X·X and watch w go 1 → 0 → −1. Try X then Y, then Y then X. Twist the belt 720° and see it lie flat again.'},
+];
+for(const L of LEVELS){ L.q0 = run(L.start || []); L.qt = L.lab ? null : run(L.target); }
+
+const matches = (L, q) => !L.lab && (key(q) === key(L.qt) || (!L.spin && key(neg(q)) === key(L.qt)));
+// Fewest moves to the target, by breadth-first search over the (at most 48) reachable states.
+function solve(L, from){
+  if(L.lab) return null;
+  const seen = new Map([[key(from), []]]); let frontier = [from];
+  if(matches(L, from)) return [];
+  while(frontier.length){
+    const next = [];
+    for(const q of frontier) for(const m of L.moves){
+      const n = apply(q, m), k = key(n);
+      if(seen.has(k)) continue;
+      const path = [...seen.get(key(q)), m];
+      if(matches(L, n)) return path;
+      seen.set(k, path); next.push(n);
+    }
+    frontier = next;
+  }
+  return null;
+}
+for(const L of LEVELS) L.par = L.lab ? 0 : solve(L, L.q0).length;
+
+/* ================= state ================= */
+let level = 0, q = ID, history = [], anim = null, queue = [], lastAxis = [0,1,0], won = false;
+let stars = {};
+try{ stars = JSON.parse(localStorage.getItem('versorStars') || '{}') || {}; }catch(e){}
+
+/* ================= sound ================= */
+let audio = null, muted = false;
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', () => { muted = !muted; soundBtn.textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='triangle', vol=.09){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t+len);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+len);
+  }catch(e){}
+}
+
+/* ================= UI ================= */
+const $ = id => document.getElementById(id);
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100); }
+
+const NICE = v => { const a = Math.abs(v); return a < 1e-3 ? '0' : Math.abs(a-1) < 1e-3 ? '1' : Math.abs(a-.5) < 1e-3 ? '½' : Math.abs(a-S) < 1e-3 ? '√½' : a.toFixed(2); };
+function fmt(q){
+  const parts = []; const units = ['', 'i', 'j', 'k'], cls = ['', 'x', 'y', 'z'];
+  q.forEach((v, n) => {
+    if(Math.abs(v) < 1e-3) return;
+    const mag = NICE(v), body = n === 0 ? mag : (mag === '1' ? '' : mag) + `<span class="${cls[n]}">${units[n]}</span>`;
+    parts.push((v < 0 ? (parts.length ? ' − ' : '−') : (parts.length ? ' + ' : '')) + body);
+  });
+  return parts.join('') || '0';
+}
+function describe(q){
+  const ang = Math.round(2*Math.acos(Math.max(-1, Math.min(1, q[0])))*180/Math.PI);
+  if(ang === 0) return 'no rotation';
+  if(ang === 360) return '360° — looks the same, but q = −1';
+  const n = Math.hypot(q[1],q[2],q[3]) || 1;
+  const ax = [q[1]/n, q[2]/n, q[3]/n].map(v => { const r = Math.round(v*100)/100; return Object.is(r, -0) ? 0 : r; });
+  return `${ang}° about (${ax.join(', ')})`;
+}
+function renderReadout(shown){
+  $('readout').innerHTML = `<span class="q">q = ${fmt(shown)}</span><span class="sub">${describe(shown)}</span>`;
+}
+function renderHud(){
+  const L = LEVELS[level];
+  $('lvName').textContent = L.lab ? '🧪 ' + L.name : `${level+1}. ${L.name}`;
+  $('count').textContent = L.lab ? history.length + ' moves' : `${history.length} / ${L.par}`;
+  $('undo').disabled = !history.length;
+}
+function loadLevel(n){
+  level = n; const L = LEVELS[n];
+  q = L.q0; history = []; queue = []; anim = null; won = false;
+  lastAxis = L.start && L.start.length ? MOVES[L.start[L.start.length-1]].ax : [0,1,0];
+  const box = $('moves'); box.innerHTML = '';
+  for(const m of L.moves){
+    const b = document.createElement('button'); b.className = 'move'; b.style.setProperty('--c', MOVES[m].c);
+    b.innerHTML = `${m}<small>${MOVES[m].sub}</small>`;
+    b.addEventListener('click', () => press(m));
+    box.appendChild(b);
+  }
+  $('lesson').innerHTML = L.lesson;
+  $('overlay').classList.add('hidden');
+  clearTimeout(toastTimer); toastEl.classList.remove('show');
+  renderHud(); renderReadout(q);
+  try{ localStorage.setItem('versorLevel', n); }catch(e){}
+}
+function press(m){
+  if(won) return;
+  if(queue.length < 4) queue.push(m);
+}
+function startNext(){
+  if(anim || !queue.length || won) return;
+  const m = queue.shift();
+  anim = {m, from:q, t0:performance.now(), dur:300};
+  ping(MOVES[m].ax[0] ? 392 : MOVES[m].ax[1] && !MOVES[m].ax[2] ? 494 : 587, .09);
+}
+function finishMove(){
+  const m = anim.m;
+  history.push(q); q = apply(q, m); lastAxis = MOVES[m].ax; anim = null;
+  renderHud(); renderReadout(q);
+  const L = LEVELS[level];
+  if(matches(L, q)) win();
+  else if(!L.lab && L.spin && key(neg(q)) === key(L.qt)) toast('Looks right… belt’s twisted!');
+}
+$('undo').addEventListener('click', () => {
+  if(anim || !history.length || won) return;
+  q = history.pop(); queue = []; renderHud(); renderReadout(q); ping(300, .06);
+});
+$('reset').addEventListener('click', () => loadLevel(level));
+function win(){
+  won = true;
+  const L = LEVELS[level], n = history.length;
+  const s = n <= L.par ? 3 : n <= L.par + 2 ? 2 : 1;
+  if(!(stars[level] >= s)){ stars[level] = s; try{ localStorage.setItem('versorStars', JSON.stringify(stars)); }catch(e){} }
+  [523,659,784,1047].forEach((f,i) => ping(f, .14, i*.08));
+  toast(s === 3 ? 'Perfect! ✨' : 'Matched!');
+  const next = level + 1, here = level;
+  setTimeout(() => won && level === here && showCard(`
+    <div class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</div>
+    <h2>${L.name} solved</h2>
+    <p>${n} move${n===1?'':'s'} · best possible is ${L.par}.<br>You landed on <b>q = ${fmt(q)}</b>.</p>`,
+    [{label: LEVELS[next].lab ? 'Open the lab 🧪' : 'Next level', go:() => loadLevel(next)},
+     ...(s < 3 ? [{label:'Try for ★★★', go:() => loadLevel(level), plain:true}] : [])]), 800);
+}
+function showCard(html, buttons){
+  const card = $('card'); card.innerHTML = html;
+  const row = document.createElement('div'); row.className = 'row';
+  for(const b of buttons){
+    const el = document.createElement('button'); el.className = 'btn' + (b.plain ? '' : ' go'); if(b.plain) el.style.marginTop = '12px';
+    el.textContent = b.label; el.addEventListener('click', b.go); row.appendChild(el);
+  }
+  card.appendChild(row);
+  $('overlay').classList.remove('hidden');
+}
+function showLevels(){
+  const card = $('card');
+  card.innerHTML = `<h2>Levels</h2><p>Cyan levels match the <b>look</b>. Magenta levels have the belt on and match the <b>sign</b> too.</p>`;
+  const grid = document.createElement('div'); grid.className = 'grid';
+  LEVELS.forEach((L, n) => {
+    const b = document.createElement('button'); b.className = 'lv' + (L.spin ? ' spin' : '');
+    b.innerHTML = (L.lab ? '🧪' : n+1) + `<small>${L.lab ? 'lab' : '★'.repeat(stars[n]||0)}</small>`;
+    b.setAttribute('aria-label', L.name);
+    b.addEventListener('click', () => loadLevel(n)); grid.appendChild(b);
+  });
+  card.appendChild(grid);
+  const close = document.createElement('button'); close.className = 'btn'; close.style.marginTop = '12px'; close.textContent = 'Close';
+  close.addEventListener('click', () => $('overlay').classList.add('hidden')); card.appendChild(close);
+  $('overlay').classList.remove('hidden');
+}
+$('levelsBtn').addEventListener('click', showLevels);
+function showIntro(){
+  showCard(`<div class="big">🎲🌀</div><h2>Versor</h2>
+    <p>A <b>versor</b> is a unit quaternion: four numbers that hold a 3D rotation.</p>
+    <p>Turn the cube to match the target in as few moves as you can. Later, a <b>belt</b> shows the part of a quaternion your eyes can’t see.</p>`,
+    [{label:'Start', go:() => { $('overlay').classList.add('hidden'); ping(523,.08); ping(784,.1,.08); }}]);
+}
+addEventListener('keydown', e => {
+  if(!$('overlay').classList.contains('hidden')) return;
+  const k = e.key.toLowerCase(), L = LEVELS[level];
+  if(k === 'u' || k === 'backspace'){ $('undo').click(); return; }
+  if(k === 'r'){ $('reset').click(); return; }
+  const m = {x:'X', y:'Y', z:'Z', d:'D'}[k]; if(!m) return;
+  const name = e.shiftKey && m !== 'D' ? m + "'" : m;
+  if(L.moves.includes(name)) press(name);
+});
+
+/* ================= render ================= */
+const cv = $('view'), ctx = cv.getContext('2d');
+let VW = 360, VH = 330;
+function resize(){
+  VW = Math.min(innerWidth - 16, 540);
+  VH = Math.max(210, Math.min(VW*0.92, innerHeight - 330));
+  const DPR = Math.min(devicePixelRatio||1, 2);
+  cv.width = VW*DPR; cv.height = VH*DPR; cv.style.width = VW+'px'; cv.style.height = VH+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize);
+
+// A fixed camera tilt so three faces show.
+const VIEW = mul(axisAngle([1,0,0], 24), axisAngle([0,1,0], -34));
+const CAM = 7;
+function proj(v, cx, cy, sc){
+  const p = rot(VIEW, v), k = CAM/(CAM - p[2]);
+  return [cx + p[0]*sc*k, cy - p[1]*sc*k, p[2]];
+}
+const FACES = [];
+[[0,1,2],[1,2,0],[2,0,1]].forEach(([a,u,v], n) => {
+  for(const sgn of [1,-1]){
+    const corner = (su, sv) => { const p = [0,0,0]; p[a] = sgn; p[u] = su; p[v] = sv; return p; };
+    const nrm = [0,0,0]; nrm[a] = sgn;
+    FACES.push({ nrm, pts:[corner(1,1), corner(-1,1), corner(-1,-1), corner(1,-1)],
+      col: sgn > 0 ? ['#FF4D6D','#39FF88','#3D9BFF'][n] : ['#8A2B3D','#1F8A52','#235C99'][n],
+      label: sgn > 0 ? 'ijk'[n] : '' });
+  }
+});
+function drawCube(qq, cx, cy, sc, ghost){
+  const cam = [0,0,CAM];
+  const list = FACES.map(f => {
+    const n = rot(VIEW, rot(qq, f.nrm));
+    const c = rot(VIEW, rot(qq, f.nrm));
+    const visible = n[0]*(cam[0]-c[0]) + n[1]*(cam[1]-c[1]) + n[2]*(cam[2]-c[2]) > 0;
+    return {f, visible, z:c[2]};
+  }).filter(o => o.visible).sort((a,b) => a.z - b.z);
+  for(const {f} of list){
+    const P = f.pts.map(p => proj(rot(qq, p), cx, cy, sc));
+    ctx.beginPath(); P.forEach((p, n) => n ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath();
+    ctx.globalAlpha = ghost ? .9 : 1;
+    ctx.fillStyle = f.col + (ghost ? 'aa' : 'e6'); ctx.fill();
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(1.5, sc*.06);
+    ctx.strokeStyle = ghost ? '#FFE94A' : '#ffffff'; ctx.shadowColor = ghost ? '#FFE94A' : f.col; ctx.shadowBlur = sc*.25;
+    ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    if(f.label){
+      const c = proj(rot(qq, f.nrm), cx, cy, sc);
+      ctx.fillStyle = '#05030F'; ctx.font = `700 ${Math.round(sc*.8)}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(f.label, c[0], c[1]);
+    }
+  }
+}
+// The belt: a ribbon from a fixed anchor (untwisted) down to the cube (twisted by q).
+// Along it the twist is q^s, so q and −q — the same cube — give visibly different belts.
+function drawBelt(qq, cx, cy, sc, len, axis){
+  const N = 26, hw = .42, rows = [];
+  for(let n=0; n<=N; n++){
+    // width runs diagonally (x+z) so a twist about x, y, z or the corner axis always shows
+    const s = n/N, r = qpow(qq, s, axis), side = rot(r, [hw*S,0,hw*S]), yy = 1.15 + (1-s)*len;
+    rows.push([proj([side[0], yy+side[1], side[2]], cx, cy, sc), proj([-side[0], yy-side[1], -side[2]], cx, cy, sc)]);
+  }
+  for(let n=0; n<N; n++){
+    const [a,b] = rows[n], [c,d] = rows[n+1];
+    const front = (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]) > 0;
+    ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.lineTo(d[0],d[1]); ctx.lineTo(c[0],c[1]); ctx.closePath();
+    ctx.fillStyle = front ? '#FF2BD6' : '#19F0FF'; ctx.globalAlpha = .85; ctx.fill();
+    ctx.strokeStyle = front ? '#FF9DEC' : '#A6FAFF'; ctx.lineWidth = 1; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  const top = rows[0]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]); ctx.lineTo(top[1][0], top[1][1]); ctx.stroke();
+}
+function drawAxes(cx, cy, sc, near){
+  const A = [[[1,0,0],'#FF4D6D','x'],[[0,1,0],'#39FF88','y'],[[0,0,1],'#3D9BFF','z']];
+  for(const [ax, col, name] of A) for(const sgn of [1,-1]){
+    const a = proj(ax.map(v => v*sgn*1.05), cx, cy, sc), b = proj(ax.map(v => v*sgn*2.3), cx, cy, sc);
+    if((b[2] > 0) !== near) continue;
+    ctx.strokeStyle = col; ctx.globalAlpha = sgn > 0 ? .95 : .35; ctx.lineWidth = 2; ctx.setLineDash(sgn > 0 ? [] : [4,4]);
+    ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); ctx.setLineDash([]);
+    if(sgn > 0){ ctx.fillStyle = col; ctx.font = '700 13px Fredoka, sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      const t = proj(ax.map(v => v*2.6), cx, cy, sc); ctx.fillText(name, t[0], t[1]); }
+    ctx.globalAlpha = 1;
+  }
+}
+function draw(now){
+  const L = LEVELS[level];
+  let shown = q, axis = lastAxis;
+  if(anim){
+    const t = Math.min(1, (now - anim.t0)/anim.dur), e = t*t*(3-2*t);
+    // r^e · q: turn part-way about the move's own axis, which keeps the sign continuous
+    shown = mul(qpow(MOVES[anim.m].q, e), anim.from); axis = MOVES[anim.m].ax;
+    renderReadout(shown);
+    if(t >= 1){ finishMove(); shown = q; axis = lastAxis; }
+  }
+  ctx.clearRect(0,0,VW,VH);
+  const belt = !!L.spin, sc = Math.min(VW*.105, VH*(belt ? .115 : .15));
+  const cx = L.lab ? VW*.5 : VW*.40, cy = VH*(belt ? .66 : .56);
+  drawAxes(cx, cy, sc, false);
+  if(belt) drawBelt(shown, cx, cy, sc, 2.1, axis);
+  drawCube(shown, cx, cy, sc, false);
+  drawAxes(cx, cy, sc, true);
+  if(!L.lab){
+    const ts = sc*.52, tx = VW*.83, ty = VH*(belt ? .60 : .36);
+    if(belt) drawBelt(L.qt, tx, ty, ts, 2.1, MOVES[L.target.length ? L.target[L.target.length-1] : 'Y'].ax);
+    drawCube(L.qt, tx, ty, ts, true);
+    ctx.fillStyle = '#FFE94A'; ctx.font = '700 12px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('TARGET', tx, ty + ts*2.4);
+  }
+}
+function frame(now){ startNext(); draw(now); requestAnimationFrame(frame); }
+
+/* ================= go ================= */
+resize();
+let startAt = 0;
+try{ startAt = Math.max(0, Math.min(LEVELS.length-1, +localStorage.getItem('versorLevel') || 0)); }catch(e){}
+loadLevel(startAt);
+showIntro();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

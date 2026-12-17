@@ -89,6 +89,27 @@ Falling blocks in a real four-dimensional well, 5 x 11 x 2 x 2.
 Difficulty knobs, at the top of the `<script>`: `X`/`Y` (board size), `START_TICK`,
 `TICK_STEP`, `MIN_TICK` (speed curve) and `LINES_PER_LEVEL`.
 
+## Versor (`versor/`)
+
+A puzzle about quaternions. A *versor* is a unit quaternion, `q = w + xi + yj + zk`,
+which holds a 3D rotation: the axis in `(x, y, z)` and half the angle in `w`.
+
+- Turn the cube with the rotations on offer to match the target in as few moves as
+  possible. A live readout shows `q` and the axis and angle it stands for.
+- Twelve levels teach, in order: turns as multiplication, that order matters
+  (`ij = k`, `ji = −k`), building a missing rotation by conjugation, inverses, and the
+  120° corner turn `½ + ½i + ½j + ½k`.
+- The last four are **spinor** levels. A belt hangs off the cube and twists by `q^s`
+  along its length, so `q` and `−q` (the same orientation) look different. There you
+  must match the sign as well: a 360° turn is `−1`, and it takes 720° to get home.
+- Level 13 is a free-play lab with every move.
+- Stars compare your move count with the true minimum, found by breadth-first search
+  over the 48 reachable quaternions (the binary octahedral group). Progress is saved.
+- Keys: `X` `Y` `Z` `D` (Shift for the inverse), `U` undo, `R` reset.
+
+Levels are plain data in the `LEVELS` array: the moves allowed, plus `start` and
+`target` as move sequences. Par is computed, so a new level needs no hand-tuning.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the
