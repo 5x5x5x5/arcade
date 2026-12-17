@@ -44,6 +44,7 @@
     border:3px solid var(--syrup); box-shadow:0 3px 0 var(--syrup);
     min-width:70px; text-align:center;
   }
+  @media (max-width:430px){ .hud{ gap:5px; } .badge{ min-width:50px; padding:4px 8px; } .hud .btn{ padding:3px 7px; } .next{ padding:3px 4px; } }
   .badge.alt{ background:var(--cream); }
   .next{
     background:var(--cream); border:3px solid var(--syrup); border-radius:14px;
@@ -89,6 +90,7 @@
   .card p{ color:var(--syrup); font-weight:800; margin-top:6px; opacity:.88; font-size:.93rem; line-height:1.35; }
   .card ul{ text-align:left; color:var(--syrup); font-weight:800; font-size:.88rem; margin:8px 0 0 18px; line-height:1.45; }
   .card .btn{ margin-top:12px; font-size:1.15rem; padding:6px 18px; background:var(--taxi); }
+  .card .btn.pick{ font-size:.9rem; padding:4px 12px; background:var(--cream); margin-top:10px; }
   kbd{
     font-family:'Fredoka',sans-serif; background:#fff; border:2px solid var(--syrup);
     border-radius:6px; padding:0 5px; font-size:.82em;
@@ -107,6 +109,30 @@
   .hint{ color:var(--syrup); opacity:.65; font-weight:800; font-size:.76rem; margin-top:8px; text-align:center; padding:0 10px; }
   .hint.keys{ display:none; }
   @media (hover:hover) and (pointer:fine){ .pad{ display:none; } .hint.keys{ display:block; } .hint.touch{ display:none; } }
+
+  /* ---------- cyberpunk skin ---------- */
+  body.cyber{
+    --taxi:#1B0B3A; --syrup:#19F0FF; --cream:#0D0720; --coral:#FF2BD6;
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD633 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A);
+  }
+  body.cyber::before{   /* scanlines */
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:7;
+    background:repeating-linear-gradient(transparent 0 2px, #00000030 2px 3px);
+  }
+  body.cyber h1{ text-shadow:0 0 10px #19F0FF, 0 0 22px #19F0FF88; letter-spacing:2px; text-transform:uppercase; }
+  body.cyber h1 .d{ text-shadow:0 0 10px #FF2BD6, 0 0 22px #FF2BD688; }
+  body.cyber .badge, body.cyber .next, body.cyber .btn, body.cyber .pad button, body.cyber .card{
+    box-shadow:0 0 10px #19F0FF88, inset 0 0 8px #19F0FF22; border-width:2px;
+  }
+  body.cyber .badge{ color:#FFE94A; text-shadow:0 0 8px #FFE94A; }
+  body.cyber .pad .hyper{ background:#2A0B3F; border-color:#FF2BD6; color:#FF2BD6; box-shadow:0 0 10px #FF2BD688; }
+  body.cyber .pad button:active{ background:#19F0FF33; }
+  body.cyber .card .btn:not(.pick){ background:#FF2BD6; color:#05030F; border-color:#FF2BD6; box-shadow:0 0 14px #FF2BD6; }
+  body.cyber #toast{ color:#05030F; box-shadow:0 0 18px #FF2BD6; border-color:#FF2BD6; }
+  body.cyber #overlay{ background:#05030Fcc; }
+  body.cyber kbd{ background:#1B0B3A; }
 </style>
 </head>
 <body>
@@ -117,6 +143,7 @@
     <div class="badge" id="score">0</div>
     <div class="badge alt" id="level">Lv 1</div>
     <div class="next">next <canvas id="next" width="64" height="34"></canvas></div>
+    <button class="btn" id="skin" aria-label="Switch skin">🌆</button>
     <button class="btn" id="help" aria-label="How to play">?</button>
     <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
   </div>
@@ -163,6 +190,15 @@ const SHAPES = {
   Z:{c:[[0,0],[1,0],[1,1],[2,1]], p:1, col:'#FF7B54'},
 };
 const NAMES = Object.keys(SHAPES);
+const SKINS = {
+  cozy:  { board:'#FFF6E5', check:'#F9E7C8', edge:'#6B3F17', active:'#FF7B54', label:'#6B3F17', cols:null },
+  cyber: { board:'#0A0618', check:'#150C2E', edge:'#19F0FF', active:'#FF2BD6', label:'#19F0FF',
+           cols:{I:'#19F0FF', O:'#FFE94A', T:'#C45BFF', L:'#FF8A1F', J:'#3D7BFF', S:'#39FF88', Z:'#FF2BD6'} },
+};
+let skin = 'cozy';
+try{ if(localStorage.getItem('hyperStackSkin') === 'cyber') skin = 'cyber'; }catch(e){}
+// The grid stores piece names, so a skin change recolours blocks already placed.
+const colorOf = name => (SKINS[skin].cols && SKINS[skin].cols[name]) || (SHAPES[name] && SHAPES[name].col) || name;
 const AX = {x:0, y:1, z:2, w:3};
 const SIZE = [X, Y, Z, W4];
 // Tried in order after a rotation that doesn't fit where it is.
@@ -254,7 +290,7 @@ function ghostCells(){
 }
 
 function lock(){
-  for(const c of piece.cells) grid[idx(c[0],c[1],c[2],c[3])] = piece.col;
+  for(const c of piece.cells) grid[idx(c[0],c[1],c[2],c[3])] = piece.name;
   home = [piece.cells[piece.pivot][2], piece.cells[piece.pivot][3]];
   ping(220, .06, 0, 'triangle');
   piece = null;
@@ -359,6 +395,23 @@ function ping(freq, len, delay=0, type='square', vol=.09){
   }catch(e){}
 }
 
+/* ---------- skin ---------- */
+const skinBtn = document.getElementById('skin');
+function applySkin(){
+  document.body.classList.toggle('cyber', skin === 'cyber');
+  skinBtn.textContent = skin === 'cyber' ? '🧇' : '🌆';   // shows the skin you'd switch to
+  const pick = document.getElementById('skinPick');
+  if(pick) pick.textContent = skin === 'cyber' ? '🧇 Cozy skin' : '🌆 Cyberpunk skin';
+  document.querySelector('meta[name=theme-color]').content = skin === 'cyber' ? '#05030F' : '#8ED4F0';
+  if(grid){ draw(); if(nextName) drawNext(); }
+}
+function toggleSkin(){
+  skin = skin === 'cyber' ? 'cozy' : 'cyber';
+  try{ localStorage.setItem('hyperStackSkin', skin); }catch(e){}
+  applySkin(); document.activeElement && document.activeElement.blur();
+}
+skinBtn.addEventListener('click', toggleSkin);
+
 /* ---------- toast, cards ---------- */
 const toastEl = document.getElementById('toast');
 let toastTimer = 0;
@@ -373,7 +426,12 @@ function showCard(html, label, onGo){
   const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = label;
   btn.addEventListener('click', onGo);
   card.appendChild(btn);
+  // the HUD is covered while a card is up, so offer the skin switch here too
+  const pick = document.createElement('button'); pick.className = 'btn pick'; pick.id = 'skinPick';
+  pick.addEventListener('click', toggleSkin);
+  card.append(document.createElement('br'), pick);
   overlay.classList.remove('hidden');
+  applySkin();
 }
 const HOW = `
   <ul>
@@ -443,9 +501,22 @@ function resize(){
 }
 const boardX = z => LM + 2 + z*(X*CELL + GAP);
 const boardY = w => TM + 2 + w*(Y*CELL + GAP);
-function block(c, x, y, s, col, alpha=1){
+function block(c, x, y, s, col, alpha=1, ghost=false){
   const r = Math.max(2, s*.2), pad = Math.max(.5, s*.04);
   c.globalAlpha = alpha;
+  if(skin === 'cyber'){
+    // neon tube: dark glassy fill, bright glowing outline
+    c.globalAlpha = ghost ? .55 : 1;
+    c.beginPath(); c.roundRect(x+pad+1, y+pad+1, s-2*pad-2, s-2*pad-2, r*.6);
+    if(!ghost){ c.fillStyle = col + '40'; c.fill(); c.shadowColor = col; c.shadowBlur = s*.45; }
+    c.strokeStyle = col; c.lineWidth = Math.max(1, s*(ghost ? .05 : .1));
+    if(ghost) c.setLineDash([s*.18, s*.14]);
+    c.stroke();
+    c.setLineDash([]); c.shadowBlur = 0;
+    if(!ghost){ c.fillStyle = col; c.fillRect(x+s*.42, y+s*.42, s*.16, s*.16); }
+    c.globalAlpha = 1;
+    return;
+  }
   c.fillStyle = col;
   c.beginPath(); c.roundRect(x+pad, y+pad, s-2*pad, s-2*pad, r); c.fill();
   c.strokeStyle = '#6B3F17'; c.lineWidth = Math.max(1, s*.08); c.stroke();
@@ -459,7 +530,8 @@ function draw(){
   ctx.clearRect(0,0,w,h);
   const active = new Set(piece ? piece.cells.map(c => c[2]+','+c[3]) : []);
   // axis labels
-  ctx.fillStyle = '#6B3F17'; ctx.font = '700 11px Fredoka, sans-serif'; ctx.textBaseline = 'middle';
+  const T = SKINS[skin];
+  ctx.fillStyle = T.label; ctx.font = '700 11px Fredoka, sans-serif'; ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
   ctx.fillText('Z  →', boardX(0) + (Z*X*CELL + (Z-1)*GAP)/2, TM/2);
   ctx.save(); ctx.translate(LM/2, boardY(0) + (W4*Y*CELL + (W4-1)*GAP)/2); ctx.rotate(Math.PI/2);
@@ -468,22 +540,24 @@ function draw(){
   for(let wv=0; wv<W4; wv++) for(let z=0; z<Z; z++){
     const bx = boardX(z), by = boardY(wv), bw = X*CELL, bh = Y*CELL;
     const on = active.has(z+','+wv);
-    ctx.fillStyle = '#FFF6E5';
+    ctx.fillStyle = T.board;
     ctx.beginPath(); ctx.roundRect(bx-2, by-2, bw+4, bh+4, 10); ctx.fill();
     ctx.save(); ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 8); ctx.clip();
     for(let y=0;y<Y;y++) for(let x=0;x<X;x++){
-      if((x+y)%2===0){ ctx.fillStyle = '#F9E7C8'; ctx.fillRect(bx+x*CELL, by+y*CELL, CELL, CELL); }
+      if((x+y)%2===0){ ctx.fillStyle = T.check; ctx.fillRect(bx+x*CELL, by+y*CELL, CELL, CELL); }
       const col = grid[idx(x,y,z,wv)];
-      if(col) block(ctx, bx+x*CELL, by+y*CELL, CELL, col);
+      if(col) block(ctx, bx+x*CELL, by+y*CELL, CELL, colorOf(col));
     }
     ctx.restore();
     ctx.lineWidth = on ? 4 : 3;
-    ctx.strokeStyle = on ? '#FF7B54' : '#6B3F17';
+    ctx.strokeStyle = on ? T.active : T.edge;
+    if(skin === 'cyber'){ ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = on ? 16 : 8; ctx.lineWidth = on ? 3 : 2; }
     ctx.beginPath(); ctx.roundRect(bx-2, by-2, bw+4, bh+4, 10); ctx.stroke();
+    ctx.shadowBlur = 0;
   }
   if(piece){
-    for(const c of ghostCells()) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, piece.col, .28);
-    for(const c of piece.cells) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, piece.col);
+    for(const c of ghostCells()) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, colorOf(piece.name), .28, true);
+    for(const c of piece.cells) block(ctx, boardX(c[2])+c[0]*CELL, boardY(c[3])+c[1]*CELL, CELL, colorOf(piece.name));
   }
 }
 function drawNext(){
@@ -491,7 +565,7 @@ function drawNext(){
   const sh = SHAPES[nextName], s = 14;
   const wide = Math.max(...sh.c.map(c=>c[0]))+1, tall = Math.max(...sh.c.map(c=>c[1]))+1;
   const ox = (nextCv.width - wide*s)/2, oy = (nextCv.height - tall*s)/2;
-  for(const c of sh.c) block(nctx, ox+c[0]*s, oy+c[1]*s, s, sh.col);
+  for(const c of sh.c) block(nctx, ox+c[0]*s, oy+c[1]*s, s, colorOf(nextName));
 }
 cv.addEventListener('pointerdown', e => {
   if(!running || paused || dead) return;
@@ -519,6 +593,7 @@ function frame(now){
 addEventListener('resize', resize);
 grid = new Array(X*Y*Z*W4).fill(null);
 resize();
+applySkin();
 showMenu();
 last = performance.now();
 requestAnimationFrame(frame);

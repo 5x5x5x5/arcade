@@ -82,6 +82,8 @@ Falling blocks in a real four-dimensional well, 5 x 11 x 2 x 2.
   quarter turns in the YZ/XZ, YW/XW and ZW planes, with wall kicks.
 - A full row in any one board clears. The same row in all four at once is a
   Hyper Clear, worth far more.
+- Two skins: the arcade's cozy look and a dark neon cyberpunk one. Switch with the
+  🌆 button in the HUD or on the start and pause cards; the choice is remembered.
 - Touch pad on phones and tablets; `←` `→` `↑` `↓` and Space on a keyboard; `P` pauses.
 
 Difficulty knobs, at the top of the `<script>`: `X`/`Y` (board size), `START_TICK`,
