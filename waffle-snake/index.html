@@ -179,6 +179,7 @@ function resize(){
 /* ---------- state ---------- */
 const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
 let snake, dir, queue, food, grow, score, tick, running, paused, acc, last, dead, pops;
+let tailPrev, stepped, toasted;   // for gliding between cells, and once-per-run milestones
 let best = 0;
 try{ best = +localStorage.getItem('waffleSnakeBest') || 0; }catch(e){}
 document.getElementById('best').textContent = '⭐ ' + best;
@@ -188,6 +189,7 @@ function reset(){
   snake = [{x:cx,y:cy},{x:cx-1,y:cy},{x:cx-2,y:cy}];
   dir = 'right'; queue = []; grow = 0; score = 3;
   tick = START_TICK; acc = 0; dead = false; paused = false; pops = [];
+  tailPrev = null; stepped = false; toasted = new Set();
   placeFood();
   updateScore();
 }
@@ -329,9 +331,10 @@ function step(){
     tick = Math.max(MIN_TICK, tick - SPEEDUP);
     placeFood();
   }
-  if(grow > 0) grow--; else snake.pop();
+  if(grow > 0){ grow--; tailPrev = null; } else tailPrev = snake.pop();
+  stepped = true;
   const n = snake.length;
-  if(MILESTONES[n] && !MILESTONES[n].shown){ MILESTONES[n] = Object.assign(new String(MILESTONES[n]), {shown:true}); toast(String(MILESTONES[n])); }
+  if(MILESTONES[n] && !toasted.has(n)){ toasted.add(n); toast(MILESTONES[n]); }
   updateScore();
 }
 
@@ -355,16 +358,25 @@ function draw(){
       ctx.fillStyle = '#FFC93C55';
       ctx.beginPath(); ctx.arc((food.x+.5)*CELL, (food.y+.5)*CELL, CELL*.6, 0, Math.PI*2); ctx.fill();
     }
+    ctx.fillStyle = '#000';   // opaque: Chrome applies the fill's alpha to emoji
     ctx.font = s+'px '+EMOJI_FONT;
     ctx.fillText(food.e, (food.x+.5)*CELL, (food.y+.55)*CELL);
   }
+
+  // Each segment glides from the cell it just left to its current cell.
+  const k = (running && !paused && !dead && stepped) ? Math.min(1, acc/tick) : 1;
+  const pos = snake.map((to, i) => {
+    const from = i+1 < snake.length ? snake[i+1] : (tailPrev || to);
+    if(Math.abs(from.x-to.x) + Math.abs(from.y-to.y) !== 1) return {x:to.x, y:to.y};   // wrap seam: no glide
+    return {x: from.x + (to.x-from.x)*k, y: from.y + (to.y-from.y)*k};
+  });
 
   // syrup trail linking neighbouring segments (skip across wrap seams)
   ctx.strokeStyle = '#B5651D'; ctx.lineCap = 'round'; ctx.lineWidth = CELL*.32;
   ctx.beginPath();
   for(let i=1;i<snake.length;i++){
-    const a = snake[i-1], b = snake[i];
-    if(Math.abs(a.x-b.x)+Math.abs(a.y-b.y) !== 1) continue;
+    const a = pos[i-1], b = pos[i];
+    if(Math.abs(a.x-b.x)+Math.abs(a.y-b.y) > 1.01) continue;
     ctx.moveTo((a.x+.5)*CELL, (a.y+.5)*CELL);
     ctx.lineTo((b.x+.5)*CELL, (b.y+.5)*CELL);
   }
@@ -372,7 +384,7 @@ function draw(){
 
   // waffles, tail first so the head sits on top
   for(let i=snake.length-1;i>=0;i--){
-    const s = snake[i];
+    const s = pos[i];
     const size = i===0 ? CELL*1.02 : CELL*(0.92 - Math.min(0.14, i*0.004));
     ctx.save();
     ctx.translate((s.x+.5)*CELL, (s.y+.5)*CELL);
@@ -383,7 +395,7 @@ function draw(){
   }
 
   // googly eyes on the head, looking where it's going
-  const hd = snake[0], [ex,ey] = DIRS[dir];
+  const hd = pos[0], [ex,ey] = DIRS[dir];
   const hx = (hd.x+.5)*CELL, hy = (hd.y+.5)*CELL;
   const px = -ey, py = ex;   // perpendicular
   for(const side of [-1,1]){
@@ -416,6 +428,11 @@ function frame(now){
   draw();
   requestAnimationFrame(frame);
 }
+
+// don't let the stack run into itself while nobody is looking
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden && running && !paused && !dead) togglePause();
+});
 
 addEventListener('resize', resize);
 reset(); running = false;

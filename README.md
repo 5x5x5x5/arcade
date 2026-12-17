@@ -21,7 +21,8 @@ Two modes, picked from the title card:
 
 Either way:
 
-- Tap a tile, then tap a neighbor to swap. Bad swaps wobble back — no penalty.
+- Swipe a tile toward a neighbor, or tap a tile and then a neighbor, to swap. Bad swaps wobble back — no penalty.
+- Stuck? After a few idle seconds a possible move starts to pulse (`HINT_AFTER`).
 - Five tiles: 🐱 🧇 🚕 🗽 🍎. Matches of 4+ and cascades trigger toasts ("Purr-fect!", "Big Apple Bonus!").
 - Every order tile you match pours a little syrup back (`+1.5s`), so playing well buys time.
 - The cat on the ticket gets progressively happier as the order fills.
@@ -37,6 +38,7 @@ Difficulty knobs, in the block marked `Difficulty knobs` at the top of the `<scr
   From level 3 the order splits across two tile types, from level 6 across three.
 - `TIME_BONUS` — seconds back per order tile matched. The single biggest kid-friendliness dial.
 - `TYPES` — adding a sixth emoji makes matches rarer and the game harder.
+- `HINT_AFTER` — idle seconds before a hint pulses. Raise it for less hand-holding.
 
 ## Puppy Chase 3D (`puppy-chase/`)
 
@@ -45,6 +47,8 @@ You're the cat; chase the pups around a 3D park. No timer, no losing.
 - Drag anywhere (or arrow keys / WASD) to run. The camera swings behind you, and
   dog-face bubbles at the screen edges point to off-screen pups.
 - Pups flee when you get close, but you're faster.
+- The lawn is checkered and the park has a pale border, so you can see your speed
+  and where the edge is. Catches throw off a burst of sparkles.
 - Each catch is a bone for the score. Every 5 catches adds another pup, up to 6.
 - The 3D is a dependency-free sprite scaler: emoji billboards perspective-projected
   onto a ground plane, camera trailing the cat. No WebGL, no libraries.
@@ -59,6 +63,7 @@ Classic snake, except the snake is a stack of waffles glued together with syrup.
 - Swipe, use the on-screen pad (touch devices), or arrow keys / WASD. Space pauses.
 - Toppings grow the stack by one: 🧈 🍓 🫐 🍌. Golden syrup 🍯 is worth three.
 - Edges wrap around; the only way to lose is biting your own waffles.
+- The stack glides between cells, and the game pauses itself if you switch tabs.
 - Best stack is saved on the device. Milestone toasts at 10, 20, 30, 45 and 60.
 
 Difficulty knobs, at the top of the `<script>`: `COLS`/`ROWS` (board size),

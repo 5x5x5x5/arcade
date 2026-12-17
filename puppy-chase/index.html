@@ -31,7 +31,7 @@
   .hud{
     position:fixed; top:0; left:0; right:0; z-index:2;
     display:flex; align-items:center; justify-content:center; gap:12px;
-    padding:12px 10px 0;
+    padding:12px 10px 0 58px;   /* left room for the home button */
     padding-top:calc(12px + env(safe-area-inset-top));
     pointer-events:none;
   }
@@ -196,6 +196,7 @@ for(let i=0;i<60;i++){
   props.push({ x:rnd(-PARK,PARK), z:rnd(-PARK,PARK),
     emoji:['🌼','🌷','🍄','🌿','🌱','🪨'][i%6], size:rnd(0.5,0.8) });
 }
+const bursts = [];   // catch sparkles: {x,z,t0,e,dx}
 const clouds=[]; for(let i=0;i<5;i++) clouds.push({x:rnd(0,1), y:rnd(0.03,0.22), s:rnd(28,52), v:rnd(2,6)});
 
 /* ---------- input ---------- */
@@ -285,6 +286,7 @@ function update(dt){
       score++;
       document.getElementById('score').textContent = '🦴 ' + score;
       catchJingle();
+      for(let k=0;k<6;k++) bursts.push({x:d.x+rnd(-.8,.8), z:d.z+rnd(-.8,.8), t0:tNow+k*0.03, e:['⭐','🐾','💛'][k%3], dx:rnd(-1,1)});
       toast(CATCH_TOASTS[score % CATCH_TOASTS.length]);
       const ang = rnd(0,Math.PI*2), rd = rnd(16,26);
       d.x = Math.max(-PARK,Math.min(PARK, cat.x+Math.cos(ang)*rd));
@@ -331,6 +333,30 @@ function project(x,z){
     relz: crz
   };
 }
+// Fill a world-space ground rectangle, clipped to the near plane so tiles
+// that pass under the camera don't smear across the screen.
+const TILE = 7, NEAR = 1.2;
+function groundQuad(x0,z0,x1,z1){
+  const pts = [camSpace(x0,z0), camSpace(x1,z0), camSpace(x1,z1), camSpace(x0,z1)];
+  if(pts.every(p=>p.crz < NEAR)) return;
+  const out = [];
+  for(let i=0;i<4;i++){
+    const a = pts[i], b = pts[(i+1)%4];
+    const ain = a.crz >= NEAR, bin = b.crz >= NEAR;
+    if(ain) out.push(a);
+    if(ain !== bin){
+      const t = (NEAR - a.crz)/(b.crz - a.crz);
+      out.push({crx: a.crx + (b.crx-a.crx)*t, crz: NEAR});
+    }
+  }
+  if(out.length < 3) return;
+  cx2d.beginPath();
+  for(let i=0;i<out.length;i++){
+    const sx = W/2 + out[i].crx/out[i].crz*FOCAL, sy = HORIZON + CAM_H/out[i].crz*FOCAL;
+    if(i) cx2d.lineTo(sx, sy); else cx2d.moveTo(sx, sy);
+  }
+  cx2d.fill();
+}
 function render(){
   // sky
   let g = cx2d.createLinearGradient(0,0,0,HORIZON);
@@ -345,6 +371,16 @@ function render(){
   g = cx2d.createLinearGradient(0,HORIZON,0,H);
   g.addColorStop(0,'#9CD98B'); g.addColorStop(1,'#6FBF5C');
   cx2d.fillStyle = g; cx2d.fillRect(0,HORIZON,W,H-HORIZON);
+  // checkered lawn inside the park + a pale boundary strip, so running reads as motion
+  cx2d.fillStyle = '#ffffff24';
+  for(let gx=-PARK; gx<PARK; gx+=TILE) for(let gz=-PARK; gz<PARK; gz+=TILE){
+    if(((gx+gz)/TILE & 1) === 0) groundQuad(gx, gz, gx+TILE, gz+TILE);
+  }
+  cx2d.fillStyle = '#FFF6E5cc';
+  const E = PARK + 0.6, B = 0.5;
+  groundQuad(-E, E-B,  E, E);  groundQuad(-E, -E,  E, -E+B);
+  groundQuad(-E, -E, -E+B, E); groundQuad(E-B, -E, E, E);
+
   // haze band at the horizon for depth
   g = cx2d.createLinearGradient(0,HORIZON,0,HORIZON+H*0.08);
   g.addColorStop(0,'#DFF4FBcc'); g.addColorStop(1,'#DFF4FB00');
@@ -380,8 +416,23 @@ function render(){
     cx2d.save();
     cx2d.translate(pr.sx, pr.sy + px*0.06 - hop);
     if(cvx > 0.3) cx2d.scale(-1,1);
+    cx2d.fillStyle = '#000';   // opaque: Chrome applies the fill's alpha to emoji
     cx2d.fillText(it.emoji, 0, 0);
     cx2d.restore();
+  }
+
+  // catch sparkles float up and fade
+  for(let i=bursts.length-1;i>=0;i--){
+    const b = bursts[i], k = (tNow - b.t0)/0.8;
+    if(k >= 1){ bursts.splice(i,1); continue; }
+    if(k < 0) continue;
+    const pr = project(b.x, b.z);
+    if(!pr) continue;
+    cx2d.globalAlpha = 1-k; cx2d.fillStyle = '#000';
+    cx2d.font = (pr.scale*0.7)+'px '+EMOJI_FONT;
+    cx2d.textAlign='center'; cx2d.textBaseline='alphabetic';
+    cx2d.fillText(b.e, pr.sx + b.dx*k*pr.scale*0.8, pr.sy - pr.scale*(0.8 + k*2.2));
+    cx2d.globalAlpha = 1;
   }
 
   // edge bubbles pointing at off-screen pups, nearest three
@@ -403,6 +454,7 @@ function render(){
     cx2d.fill(); cx2d.stroke();
     cx2d.font = '20px '+EMOJI_FONT;
     cx2d.textAlign='center'; cx2d.textBaseline='middle';
+    cx2d.fillStyle = '#000';
     cx2d.fillText(d.emoji, px, py+1);
     bi++;
   }

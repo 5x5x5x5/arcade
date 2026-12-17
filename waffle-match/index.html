@@ -132,6 +132,17 @@
   @keyframes wiggle{ 0%,100%{rotate:-4deg;} 50%{rotate:4deg;} }
   .tile.popping{ transform:scale(0) rotate(20deg) !important; opacity:0; }
   .tile.nope{ animation:shake .3s ease; }
+  .tile{ touch-action:none; }
+  .tile.hint{ background:#FFE9A8; animation:hint 1s ease-in-out infinite; }
+  @keyframes hint{ 0%,100%{scale:1;} 50%{scale:1.14;} }
+  .home-btn{
+    position:fixed; left:10px; top:calc(10px + env(safe-area-inset-top)); z-index:6;
+    background:var(--cream); border:3px solid var(--syrup);
+    border-radius:12px; font-size:1.05rem; padding:3px 9px;
+    box-shadow:0 3px 0 var(--syrup); text-decoration:none;
+  }
+  .home-btn:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--syrup); }
+  .home-btn:focus-visible{ outline:3px solid var(--coral); outline-offset:2px; }
   @keyframes shake{ 0%,100%{translate:0;} 25%{translate:-5px 0;} 75%{translate:5px 0;} }
 
   /* Toast */
@@ -212,6 +223,7 @@
   @media (prefers-reduced-motion: reduce){
     :root{ --fall:0s !important; --pop:0s !important; }
     .tile.selected{ animation:none; }
+    .tile.hint{ animation:none; }
     .cloud{ animation:none; }
     #toast{ transition:none; }
     .card{ animation:none; }
@@ -220,6 +232,7 @@
 </style>
 </head>
 <body>
+<a class="home-btn" href="../" aria-label="Back to the arcade">🕹️</a>
 <header>
   <h1>Penelope's <span class="drip">Waffle</span> Match</h1>
   <div class="hud">
@@ -299,6 +312,7 @@
   const ORDER_STEP  = 2;    // extra tiles per level
   const TIME_BONUS  = 1.5;  // seconds back per order tile matched
   const LEFTOVER_PT = 10;   // points per leftover second at level clear
+  const HINT_AFTER  = 6;    // idle seconds before a possible move starts to pulse
   // ------------------------------------------------------------------------
 
   const board = document.getElementById('board');
@@ -330,6 +344,10 @@
   let phase = 'menu', timed = true;
   let level = 1, goals = [], timeLeft = 0, levelTime = 0;
   let timerId = null, lastTick = 0;
+  let drag = null, lastAction = performance.now(), hinted = [];
+
+  // localStorage throws in some private modes — never let that break the game
+  function getBest(){ try { return +(localStorage.getItem(BEST_KEY) || 0); } catch(e){ return 0; } }
 
   // ---------- audio ----------
   let ctx = null;
@@ -384,7 +402,7 @@
     el.textContent = type;
     board.appendChild(el);
     const t = { r, c, type, el };
-    el.addEventListener('pointerdown', () => onTap(t));
+    el.addEventListener('pointerdown', e => { onTap(t); drag = { t, x: e.clientX, y: e.clientY }; });
     place(t);
     return t;
   }
@@ -442,7 +460,8 @@
     return line(0,1) >= 3 || line(1,0) >= 3;
   }
 
-  function hasMove(){
+  // Returns the two tiles of a swap that would make a match, or null.
+  function findMove(){
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++){
       for (const [dr, dc] of [[0,1],[1,0]]){
         const r2 = r + dr, c2 = c + dc;
@@ -450,11 +469,27 @@
         swapCells(r, c, r2, c2);
         const ok = wouldMatchAt(r, c) || wouldMatchAt(r2, c2);
         swapCells(r, c, r2, c2);
-        if (ok) return true;
+        if (ok) return [grid[r][c], grid[r2][c2]];
       }
     }
-    return false;
+    return null;
   }
+  const hasMove = () => !!findMove();
+
+  // ---------- hints ----------
+  function clearHint(){
+    for (const t of hinted) t.el.classList.remove('hint');
+    hinted = [];
+  }
+  function touched(){ lastAction = performance.now(); clearHint(); }
+  setInterval(() => {
+    if (phase !== 'playing' || busy || hinted.length || document.hidden) return;
+    if (performance.now() - lastAction < HINT_AFTER * 1000) return;
+    const move = findMove();
+    if (!move) return;
+    hinted = move;
+    for (const t of hinted) t.el.classList.add('hint');
+  }, 500);
 
   function swapCells(r1, c1, r2, c2){
     const a = grid[r1][c1], b = grid[r2][c2];
@@ -466,6 +501,7 @@
   // ---------- interaction ----------
   function onTap(t){
     if (busy || phase !== 'playing') return;
+    touched();
     if (!selected){
       selected = t; t.el.classList.add('selected'); beep(520, .06);
       return;
@@ -485,6 +521,25 @@
     trySwap(a, t);
   }
 
+  // Swipe: drag a tile toward a neighbor to swap, as well as tap-then-tap.
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < TS * 0.35) return;
+    const t = drag.t;
+    drag = null;
+    if (busy || phase !== 'playing' || grid[t.r]?.[t.c] !== t) return;
+    const horiz = Math.abs(dx) > Math.abs(dy);
+    const r2 = t.r + (horiz ? 0 : Math.sign(dy)), c2 = t.c + (horiz ? Math.sign(dx) : 0);
+    const other = grid[r2]?.[c2];
+    if (!other) return;
+    if (selected){ selected.el.classList.remove('selected'); selected = null; }
+    touched();
+    trySwap(t, other);
+  });
+  addEventListener('pointerup', () => { drag = null; });
+  addEventListener('pointercancel', () => { drag = null; });
+
   const sleep = ms => new Promise(res => setTimeout(res, ms));
 
   async function trySwap(a, b){
@@ -503,6 +558,7 @@
       a.el.classList.remove('nope'); b.el.classList.remove('nope');
     }
     busy = false;
+    lastAction = performance.now();
     // The buzzer may have gone off mid-cascade — settle up now that the board is still.
     if (phase === 'timeup') finishRound();
     else if (phase === 'playing' && orderDone()) levelClear();
@@ -706,6 +762,7 @@
     renderOrder();
     renderTimer();
     hideOverlay();
+    touched();
     phase = 'playing';
     if (timed) startTimer(); else stopTimer();
   }
@@ -740,7 +797,7 @@
     phase = 'over';
     if (selected){ selected.el.classList.remove('selected'); selected = null; }
     sadTrombone();
-    const best = Math.max(score, +(localStorage.getItem(BEST_KEY) || 0));
+    const best = Math.max(score, getBest());
     try { localStorage.setItem(BEST_KEY, best); } catch(e){}
     const isBest = score >= best && score > 0;
     showCard(`
@@ -757,7 +814,7 @@
 
   function showMenu(){
     phase = 'menu';
-    const best = +(localStorage.getItem(BEST_KEY) || 0);
+    const best = getBest();
     showCard(`
       <div class="emoji-row">🐱🧇🚕🗽🍎</div>
       <h2>Penelope's Waffle Match</h2>
