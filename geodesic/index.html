@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Geodesic</title>
+<meta name="description" content="Rocks and a ship in curved space: play on a sphere or in the hyperbolic plane.">
+<meta name="theme-color" content="#05030F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Geodesic">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%98%84%EF%B8%8F%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#19F0FF; --hot:#FF2BD6; --bg:#0D0720; --gold:#FFE94A; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:'Nunito',sans-serif; color:var(--ink);
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD62b 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A);
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh; overflow:hidden; touch-action:none;
+    user-select:none; -webkit-user-select:none;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{ text-align:center; padding:8px 10px 0; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+    font-size:clamp(1.1rem, 5vw, 1.7rem); text-shadow:0 0 10px var(--ink), 0 0 22px #19F0FF88;
+  }
+  .hud{ display:flex; align-items:center; gap:6px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .badge, .btn{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); border-radius:12px;
+    padding:4px 9px; box-shadow:0 0 10px #19F0FF66, inset 0 0 8px #19F0FF22;
+  }
+  .badge.gold{ color:var(--gold); border-color:var(--gold); box-shadow:0 0 10px #FFE94A66; min-width:64px; }
+  .btn{ cursor:pointer; text-decoration:none; }
+  .btn:active{ transform:translateY(2px); background:#19F0FF33; }
+  .btn:focus-visible{ outline:3px solid var(--hot); outline-offset:2px; }
+  .home{ position:fixed; left:10px; top:calc(8px + env(safe-area-inset-top)); z-index:6; }
+  #wrap{ position:relative; margin-top:6px; }
+  canvas{ display:block; }
+  #toast{
+    position:absolute; left:50%; top:12%; transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:clamp(1rem, 5vw, 1.6rem);
+    color:#05030F; background:var(--hot); padding:6px 18px; border-radius:18px;
+    box-shadow:0 0 18px var(--hot); pointer-events:none; white-space:nowrap; z-index:3;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-3deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  .pad{ display:flex; justify-content:space-between; gap:10px; width:min(96vw, 520px); margin-top:8px; }
+  .pad div{ display:flex; gap:8px; }
+  .pad button{
+    width:62px; height:56px; font-size:1.4rem; border-radius:16px; cursor:pointer; touch-action:none;
+    background:#12082A; color:var(--ink); border:2px solid var(--ink); box-shadow:0 0 10px #19F0FF66;
+    font-family:'Fredoka',sans-serif; font-weight:600; line-height:1;
+  }
+  .pad button small{ display:block; font-size:.58rem; opacity:.8; margin-top:2px; }
+  .pad button.on{ background:#19F0FF44; transform:translateY(2px); }
+  .pad .fire{ border-color:var(--hot); color:var(--hot); box-shadow:0 0 10px #FF2BD688; }
+  .hint{ color:#D9F9FF; opacity:.6; font-weight:800; font-size:.74rem; margin-top:6px; text-align:center; padding:0 10px; display:none; }
+  @media (hover:hover) and (pointer:fine){ .pad{ display:none; } .hint{ display:block; } }
+  #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#05030Fd9; z-index:8; padding:14px; }
+  #overlay.hidden{ display:none; }
+  .card{
+    background:var(--bg); border:2px solid var(--ink); border-radius:18px; padding:14px 18px;
+    box-shadow:0 0 18px #19F0FF88; text-align:center; max-width:460px; max-height:94vh; overflow:auto;
+  }
+  .card .big{ font-size:2rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; font-size:1.3rem; margin-top:2px; text-shadow:0 0 10px #19F0FF88; }
+  .card p{ font-weight:800; margin-top:6px; font-size:.88rem; line-height:1.36; color:#D9F9FF; }
+  .card b{ color:var(--gold); }
+  .worlds{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .world{
+    font-family:'Nunito',sans-serif; font-weight:800; font-size:.8rem; line-height:1.3; color:#D9F9FF; cursor:pointer;
+    background:#1B0B3A; border:2px solid var(--ink); border-radius:14px; padding:10px 8px; box-shadow:0 0 10px #19F0FF66;
+  }
+  .world.h{ border-color:var(--hot); box-shadow:0 0 10px #FF2BD688; }
+  .world strong{ display:block; font-family:'Fredoka',sans-serif; font-size:1.1rem; color:var(--ink); margin:2px 0 4px; }
+  .world.h strong{ color:var(--hot); }
+  .world .e{ font-size:1.7rem; }
+  .world:active{ transform:translateY(2px); }
+  .world small{ display:block; margin-top:5px; color:var(--gold); }
+  body::before{ content:''; position:fixed; inset:0; pointer-events:none; z-index:7; background:repeating-linear-gradient(transparent 0 2px, #00000028 2px 3px); }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Geodesic</h1>
+  <div class="hud">
+    <div class="badge gold" id="score">0</div>
+    <div class="badge" id="lives">▲▲▲</div>
+    <div class="badge" id="wave">Wave 1</div>
+    <button class="btn" id="menuBtn" aria-label="Worlds and help">?</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+<div id="wrap">
+  <canvas id="view"></canvas>
+  <div id="toast" role="status"></div>
+</div>
+<div class="pad">
+  <div><button data-k="left" aria-label="Turn left">⟲</button><button data-k="right" aria-label="Turn right">⟳</button></div>
+  <div><button data-k="thrust" aria-label="Thrust">🔥<small>thrust</small></button><button data-k="fire" class="fire" aria-label="Fire">✦<small>fire</small></button></div>
+</div>
+<div class="hint">← → turn · ↑ thrust · Space fire · P pause</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* ================= tuning knobs (distances are in units of the curvature radius) ================= */
+const ARENA      = 2.6;   // radius of the walled arena in the hyperbolic world (the sphere needs no wall)
+const SHIP_ACC   = 1.3, SHIP_MAX = 1.25, SHIP_DRAG = 0.22, TURN = 3.6;
+const BULLET_V   = 2.3, FIRE_EVERY = 0.19, MAX_BULLETS = 7;
+const ROCK_R     = [0.10, 0.17, 0.28];   // small, medium, large
+const ROCK_V     = [0.42, 0.30, 0.20];
+const ROCK_PTS   = [100, 50, 20];
+const LIVES      = 3;
+
+/* ================= geometry =================
+   Both worlds live in 3-vectors. K = +1 is the unit sphere x²+y²+z² = 1; K = −1 is the hyperboloid
+   x²+y²−z² = −1. The ship always sits at o = (0,0,1) and the universe is moved around it by
+   isometries (rotations for the sphere, Lorentz boosts for the hyperbolic plane). */
+let K = 1;
+const cosk = x => K > 0 ? Math.cos(x) : Math.cosh(x);
+const sink = x => K > 0 ? Math.sin(x) : Math.sinh(x);
+const acosk = x => K > 0 ? Math.acos(Math.max(-1, Math.min(1, x))) : Math.acosh(Math.max(1, x));
+const tdot = (a, b) => a[0]*b[0] + a[1]*b[1] + K*a[2]*b[2];          // inner product on tangent vectors
+const dist = (p, q) => acosk(K*tdot(p, q));                          // geodesic distance between points
+const add = (a, b, s=1) => [a[0]+b[0]*s, a[1]+b[1]*s, a[2]+b[2]*s];
+const mix = (a, ca, b, cb) => [a[0]*ca+b[0]*cb, a[1]*ca+b[1]*cb, a[2]*ca+b[2]*cb];
+const O = [0,0,1];
+function fixPoint(p){                                                 // snap back onto the surface
+  if(K > 0){ const n = Math.hypot(p[0],p[1],p[2]); p[0]/=n; p[1]/=n; p[2]/=n; }
+  else p[2] = Math.sqrt(1 + p[0]*p[0] + p[1]*p[1]);
+}
+function fixTan(v, p){ const s = K*tdot(v, p); v[0]-=p[0]*s; v[1]-=p[1]*s; v[2]-=p[2]*s; }   // make v tangent at p
+function unit(v){ const n = Math.sqrt(Math.max(1e-12, tdot(v, v))); v[0]/=n; v[1]/=n; v[2]/=n; }
+// The isometry that slides the origin a distance d along the geodesic in direction angle a.
+function translation(a, d){
+  const c = Math.cos(a), s = Math.sin(a), C = cosk(d), S = sink(d);
+  // Rz(a) · Bx(d) · Rz(−a), written out
+  return [ c*c*C + s*s,   c*s*C - c*s,   c*S,
+           c*s*C - c*s,   s*s*C + c*c,   s*S,
+          -K*c*S,        -K*s*S,         C ];
+}
+const xf = (M, v) => { const x = M[0]*v[0]+M[1]*v[1]+M[2]*v[2], y = M[3]*v[0]+M[4]*v[1]+M[5]*v[2], z = M[6]*v[0]+M[7]*v[1]+M[8]*v[2]; v[0]=x; v[1]=y; v[2]=z; };
+// Move an object a distance s along its own geodesic, carrying its frame vectors with it.
+function advance(o, s){
+  const vh = [o.v[0]/o.spd, o.v[1]/o.spd, o.v[2]/o.spd], C = cosk(s), S = sink(s);
+  const p = mix(o.p, C, vh, S), nv = mix(o.p, -K*S, vh, C);
+  if(o.e1) for(const e of [o.e1, o.e2]){ const a = tdot(e, vh); e[0]+=a*(nv[0]-vh[0]); e[1]+=a*(nv[1]-vh[1]); e[2]+=a*(nv[2]-vh[2]); }
+  o.p = p; fixPoint(o.p);
+  fixTan(nv, o.p); unit(nv); o.v = [nv[0]*o.spd, nv[1]*o.spd, nv[2]*o.spd];
+  if(o.e1){ fixTan(o.e1, o.p); unit(o.e1); fixTan(o.e2, o.p); const a = tdot(o.e2, o.e1); o.e2 = add(o.e2, o.e1, -a); unit(o.e2); }
+}
+// A point at distance d, direction angle a, measured from a frame {c, e1, e2}; also returns a frame there.
+function fromFrame(f, a, d){
+  const r = mix(f.e1, Math.cos(a), f.e2, Math.sin(a)), C = cosk(d), S = sink(d);
+  const p = mix(f.c, C, r, S); fixPoint(p);
+  return { p, e1: mix(f.c, -K*S, r, C), e2: mix(f.e1, -Math.sin(a), f.e2, Math.cos(a)) };
+}
+
+/* ================= state ================= */
+let ship, rocks, bullets, sparks, stars, ref, score, lives, wave, running = false, paused = false, over = false;
+let fireCd = 0, safe = 0, waveAt = 0, clock = 0, toldLap = false;
+const keys = {left:0, right:0, thrust:0, fire:0};
+let best = {s:0, h:0};
+try{ best = Object.assign(best, JSON.parse(localStorage.getItem('geodesicBest') || '{}')); }catch(e){}
+const rnd = (a, b) => a + Math.random()*(b - a);
+
+function makeRock(size, at){
+  const n = 9 + size*2;
+  return { p:at.p, e1:at.e1, e2:at.e2, size, rad:ROCK_R[size], spd:ROCK_V[size]*rnd(.75, 1.3), v:null,
+           shape:Array.from({length:n}, () => rnd(.72, 1.12)), ang:rnd(0, 6.28), spin:rnd(-.9, .9) };
+}
+function aim(o, ang){ o.v = mix(o.e1, Math.cos(ang)*o.spd, o.e2, Math.sin(ang)*o.spd); }
+function spawnWave(){
+  const n = (K > 0 ? 2 : 4) + wave;
+  for(let i=0; i<n; i++){
+    let at, tries = 0;
+    do{ at = fromFrame(ref, rnd(0, 6.283), K > 0 ? Math.acos(rnd(-1, 1)) : rnd(.3, ARENA - .4)); }
+    while(dist(at.p, O) < 1.15 && ++tries < 40);
+    const r = makeRock(2, at); aim(r, rnd(0, 6.283)); rocks.push(r);
+  }
+}
+function start(world){
+  K = world;
+  ship = { th:Math.PI/2, u:[0,0], flame:0 };
+  rocks = []; bullets = []; sparks = [];
+  ref = { c:[0,0,1], e1:[1,0,0], e2:[0,1,0] };       // a fixed frame in the world: arena centre / the pole
+  stars = Array.from({length:90}, () => fromFrame(ref, rnd(0, 6.283), K > 0 ? Math.acos(rnd(-1,1)) : Math.acosh(1 + Math.random()*(Math.cosh(ARENA + .6) - 1))).p);
+  score = 0; lives = LIVES; wave = 1; clock = 0; fireCd = 0; safe = 2; waveAt = 0; toldLap = false;
+  over = false; paused = false; running = true;
+  spawnWave(); hud();
+  $('overlay').classList.add('hidden');
+  ping(523,.08); ping(784,.1,.08);
+}
+function hud(){
+  $('score').textContent = score;
+  $('lives').textContent = '▲'.repeat(Math.max(0, lives)) || '–';
+  $('wave').textContent = (K > 0 ? '🌐' : '🪐') + ' Wave ' + wave;
+}
+function burst(p, n, speed){
+  const at = {c:p, e1:null, e2:null};
+  // any tangent frame at p will do for a spray of sparks
+  let a = Math.abs(p[0]) < .9 ? [1,0,0] : [0,1,0]; fixTan(a, p); unit(a);
+  let b = [0,0,1]; fixTan(b, p); b = add(b, a, -tdot(b, a)); if(tdot(b,b) < 1e-9){ b = [0,1,0]; fixTan(b, p); b = add(b, a, -tdot(b, a)); } unit(b);
+  for(let i=0; i<n; i++){ const ang = rnd(0, 6.283), spd = rnd(.3, 1)*speed; sparks.push({ p:p.slice(), spd, v:mix(a, Math.cos(ang)*spd, b, Math.sin(ang)*spd), life:rnd(.35, .8) }); }
+}
+
+/* ================= update ================= */
+function update(dt){
+  clock += dt;
+  // --- ship controls (velocity u is a tangent vector at the origin)
+  ship.th += (keys.left - keys.right)*TURN*dt;
+  if(keys.thrust){ ship.u[0] += Math.cos(ship.th)*SHIP_ACC*dt; ship.u[1] += Math.sin(ship.th)*SHIP_ACC*dt; ship.flame += dt; if(Math.random() < .5) ping(70 + Math.random()*20, .05, 0, 'sawtooth', .025); }
+  const drag = 1 - Math.min(1, SHIP_DRAG*dt); ship.u[0] *= drag; ship.u[1] *= drag;
+  let sp = Math.hypot(ship.u[0], ship.u[1]);
+  if(sp > SHIP_MAX){ ship.u[0] *= SHIP_MAX/sp; ship.u[1] *= SHIP_MAX/sp; sp = SHIP_MAX; }
+  // --- hyperbolic arena wall: bounce the ship
+  if(K < 0){
+    const d = dist(O, ref.c);
+    if(d > ARENA - .09){
+      const S = sink(d), n = [(O[0]*cosk(d) - ref.c[0])/S, (O[1]*cosk(d) - ref.c[1])/S];   // outward normal at the ship
+      const un = ship.u[0]*n[0] + ship.u[1]*n[1];
+      if(un > 0){ ship.u[0] -= 1.7*un*n[0]; ship.u[1] -= 1.7*un*n[1]; ping(180, .08, 0, 'square', .06); }
+    }
+  }
+  // --- the ship doesn't move: the universe slides the other way
+  if(sp > 1e-6){
+    const M = translation(Math.atan2(ship.u[1], ship.u[0]), -sp*dt);
+    for(const r of rocks){ xf(M, r.p); xf(M, r.v); xf(M, r.e1); xf(M, r.e2); }
+    for(const b of bullets){ xf(M, b.p); xf(M, b.v); }
+    for(const s of sparks){ xf(M, s.p); xf(M, s.v); }
+    for(const s of stars){ xf(M, s); fixPoint(s); }
+    xf(M, ref.c); xf(M, ref.e1); xf(M, ref.e2);
+    fixPoint(ref.c); fixTan(ref.e1, ref.c); unit(ref.e1); fixTan(ref.e2, ref.c); ref.e2 = add(ref.e2, ref.e1, -tdot(ref.e2, ref.e1)); unit(ref.e2);
+  }
+  // --- everything else follows its own geodesic
+  for(const r of rocks){
+    advance(r, r.spd*dt); r.ang += r.spin*dt;
+    if(K < 0){
+      const d = dist(r.p, ref.c);
+      if(d > ARENA - r.rad){
+        const S = sink(d), n = mix(r.p, cosk(d)/S, ref.c, -1/S), vn = tdot(r.v, n);
+        if(vn > 0) r.v = add(r.v, n, -2*vn);
+      }
+    }
+  }
+  for(const b of bullets){ advance(b, b.spd*dt); b.far += b.spd*dt; }
+  for(const s of sparks){ advance(s, s.spd*dt); s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+  bullets = bullets.filter(b => b.far < b.range && !(K < 0 && dist(b.p, ref.c) > ARENA));
+  // --- fire
+  fireCd -= dt;
+  if(keys.fire && fireCd <= 0 && bullets.length < MAX_BULLETS){
+    fireCd = FIRE_EVERY;
+    const v = [Math.cos(ship.th)*BULLET_V + ship.u[0], Math.sin(ship.th)*BULLET_V + ship.u[1], 0];
+    const b = { p:[0,0,1], v, spd:Math.hypot(v[0], v[1]), far:0, range: K > 0 ? Math.PI*2*1.04 : 3.4 };
+    advance(b, .075); b.far = .075; bullets.push(b);
+    ping(880, .06, 0, 'square', .05);
+  }
+  // --- bullets vs rocks
+  for(const b of bullets){
+    for(const r of rocks){
+      if(r.dead || dist(b.p, r.p) > r.rad) continue;
+      r.dead = true; b.far = 1e9;
+      score += ROCK_PTS[r.size]; burst(r.p, 8 + r.size*5, .9);
+      ping(140 - r.size*25, .18, 0, 'sawtooth', .09);
+      if(r.size > 0) for(let i=0; i<2; i++){
+        const kid = makeRock(r.size - 1, { p:r.p.slice(), e1:r.e1.slice(), e2:r.e2.slice() });
+        aim(kid, rnd(0, 6.283)); advance(kid, r.rad*.45); rocks.push(kid);
+      }
+      break;
+    }
+  }
+  rocks = rocks.filter(r => !r.dead); bullets = bullets.filter(b => b.far < b.range);
+  // --- ship vs rocks, and (on the sphere) vs its own bullets coming back around
+  safe -= dt;
+  if(safe <= 0){
+    let hit = rocks.some(r => acosk(r.p[2]) < r.rad*.86 + .035);
+    if(!hit && K > 0){
+      const mine = bullets.find(b => b.far > 1.2 && acosk(b.p[2]) < .055);
+      if(mine){ hit = true; mine.far = 1e9; if(!toldLap){ toldLap = true; toast('Your own shot came back around!'); } }
+    }
+    if(hit){
+      lives--; burst([0,0,1], 26, 1.2); ship.u = [0,0]; safe = 2.6;
+      ping(200, .3, 0, 'sawtooth', .12); ping(110, .45, .12, 'sawtooth', .12);
+      hud();
+      if(lives <= 0){ gameOver(); return; }
+    }
+  }
+  // --- next wave
+  if(!rocks.length){
+    if(!waveAt) waveAt = clock + 1.4;
+    else if(clock >= waveAt){ waveAt = 0; wave++; safe = Math.max(safe, 1.5); spawnWave(); toast('Wave ' + wave); [523,659,784].forEach((f,i) => ping(f, .1, i*.07)); }
+  }
+  hud();
+}
+
+/* ================= input ================= */
+const $ = id => document.getElementById(id);
+const KEYMAP = {arrowleft:'left', a:'left', arrowright:'right', d:'right', arrowup:'thrust', w:'thrust', ' ':'fire'};
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if(k === 'p' || k === 'escape'){ togglePause(); return; }
+  if(KEYMAP[k]){ e.preventDefault(); keys[KEYMAP[k]] = 1; }
+});
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if(KEYMAP[k]) keys[KEYMAP[k]] = 0; });
+document.querySelectorAll('.pad button').forEach(b => {
+  const set = v => e => { e.preventDefault(); keys[b.dataset.k] = v; b.classList.toggle('on', !!v); };
+  b.addEventListener('pointerdown', set(1));
+  ['pointerup','pointerleave','pointercancel'].forEach(ev => b.addEventListener(ev, set(0)));
+});
+
+/* ================= sound, toast, cards ================= */
+let audio = null, muted = false;
+$('sound').addEventListener('click', () => { muted = !muted; $('sound').textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='triangle', vol=.09){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t0 = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0+len);
+    o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0+len);
+  }catch(e){}
+}
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300); }
+function showMenu(title, lead){
+  const card = $('card');
+  card.innerHTML = `<div class="big">☄️</div><h2>${title}</h2><p>${lead}</p>
+    <p>In curved space, “straight ahead” is a <b>geodesic</b>. Pick a universe:</p>`;
+  const grid = document.createElement('div'); grid.className = 'worlds';
+  const mk = (cls, world, e, name, text, bestKey) => {
+    const b = document.createElement('button'); b.className = 'world ' + cls; b.id = 'world' + bestKey;
+    b.innerHTML = `<span class="e">${e}</span><strong>${name}</strong>${text}<small>${best[bestKey] ? 'Best ' + best[bestKey] : '&nbsp;'}</small>`;
+    b.addEventListener('click', () => start(world)); grid.appendChild(b);
+  };
+  mk('', 1, '🌐', 'Sphere', 'Space closes on itself. Fly straight and you come home. <b>So do your shots.</b> The rim of the view is the far side of the world.', 's');
+  mk('h', -1, '🪐', 'Saddle', 'Hyperbolic space: far more room than it looks. Paths <b>spread apart</b>, and things near the rim are farther than they seem.', 'h');
+  card.appendChild(grid);
+  if(running && !over){
+    const r = document.createElement('button'); r.className = 'btn'; r.style.marginTop = '12px'; r.textContent = 'Resume'; r.id = 'resume';
+    r.addEventListener('click', togglePause); card.appendChild(r);
+  }
+  $('overlay').classList.remove('hidden');
+}
+function togglePause(){
+  if(!running || over) return;
+  paused = !paused;
+  if(paused) showMenu('Paused', 'Resume, or start over in either universe.');
+  else { $('overlay').classList.add('hidden'); last = performance.now(); }
+}
+$('menuBtn').addEventListener('click', () => { if(running && !over){ if(!paused) togglePause(); } else showMenu('Geodesic', 'Rocks and a ship, in curved space.'); });
+function gameOver(){
+  over = true; running = false;
+  const k = K > 0 ? 's' : 'h', rec = score > best[k];
+  if(rec){ best[k] = score; try{ localStorage.setItem('geodesicBest', JSON.stringify(best)); }catch(e){} }
+  setTimeout(() => showMenu('Game over', `Score <b>${score}</b> on wave ${wave}.${rec ? ' ⭐ New best!' : ''}`), 900);
+}
+document.addEventListener('visibilitychange', () => { if(document.hidden && running && !paused && !over) togglePause(); });
+
+/* ================= render ================= */
+const cv = $('view'), ctx = cv.getContext('2d');
+let VS = 360, RP = 170;
+function resize(){
+  const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  VS = Math.max(220, Math.min(innerWidth - 12, innerHeight - (fine ? 150 : 215), 640));
+  RP = VS/2 - 5;
+  const DPR = Math.min(devicePixelRatio||1, 2);
+  cv.width = VS*DPR; cv.height = VS*DPR; cv.style.width = VS+'px'; cv.style.height = VS+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+addEventListener('resize', resize);
+// World -> view disc of radius 1.
+//  Hyperbolic: the Poincaré disc, (x,y)/(1+z). The rim is infinitely far away.
+//  Sphere: azimuthal equidistant, radius = distance/π. The rim is the single point opposite the ship.
+function proj(p){
+  if(K < 0){ const f = 1/(1 + p[2]); return [p[0]*f, p[1]*f]; }
+  const h = Math.hypot(p[0], p[1]); if(h < 1e-9) return p[2] > 0 ? [0,0] : [1,0];
+  const r = Math.acos(Math.max(-1, Math.min(1, p[2])))/Math.PI;
+  return [p[0]/h*r, p[1]/h*r];
+}
+const PX = () => K < 0 ? RP/2 : RP/Math.PI;                 // pixels per unit of distance at the centre
+function path(pts, closed){
+  // on the sphere a shape near the far point wraps round the rim: break the line there instead of smearing it
+  ctx.beginPath(); let prev = null, first = null;
+  const n = pts.length + (closed ? 1 : 0);
+  for(let i=0; i<n; i++){
+    const q = proj(pts[i % pts.length]), x = VS/2 + q[0]*RP, y = VS/2 - q[1]*RP;
+    if(!prev || Math.hypot(x - prev[0], y - prev[1]) > RP*.55) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    prev = [x, y];
+  }
+  ctx.stroke();
+}
+function ring(f, d, n){ const pts = []; for(let i=0; i<n; i++) pts.push(fromFrame(f, i/n*6.2832, d).p); return pts; }
+function draw(){
+  ctx.clearRect(0,0,VS,VS);
+  ctx.save(); ctx.beginPath(); ctx.arc(VS/2, VS/2, RP, 0, 6.2832); ctx.fillStyle = '#080416'; ctx.fill(); ctx.clip();
+  if(ship){
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // --- the world's own grid: circles and spokes around a fixed point (arena centre / the pole)
+    ctx.lineWidth = 1; ctx.strokeStyle = K > 0 ? '#19F0FF2e' : '#FF2BD633';
+    const top = K > 0 ? Math.PI : ARENA, rings = K > 0 ? 6 : 4;
+    for(let i=1; i<rings; i++) path(ring(ref, top*i/rings, 160), true);
+    for(let j=0; j<12; j++){ const pts = []; for(let s=0; s<=48; s++) pts.push(fromFrame(ref, j/12*6.2832, top*(s/48)*(K > 0 ? .995 : 1)).p); path(pts, false); }
+    if(K < 0){ ctx.lineWidth = 2.5; ctx.strokeStyle = '#FF2BD6'; ctx.shadowColor = '#FF2BD6'; ctx.shadowBlur = 10; path(ring(ref, ARENA, 520), true); ctx.shadowBlur = 0; }
+    // --- stars
+    ctx.fillStyle = '#ffffff';
+    for(const s of stars){ const q = proj(s); ctx.globalAlpha = .55; ctx.fillRect(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 1.3, 1.3); }
+    ctx.globalAlpha = 1;
+    // --- rocks: true geodesic outlines, so they bend and stretch with the geometry
+    ctx.lineWidth = 2; ctx.strokeStyle = '#D9F9FF'; ctx.shadowColor = '#19F0FF'; ctx.shadowBlur = 8;
+    for(const r of rocks){
+      const f = {c:r.p, e1:r.e1, e2:r.e2}, n = r.shape.length, pts = [];
+      for(let i=0; i<n; i++) for(let s=0; s<3; s++){                      // 3 samples per edge keeps the edges curved
+        const a0 = r.ang + i/n*6.2832, a1 = r.ang + (i+1)/n*6.2832, k = s/3;
+        const rad = r.rad*(r.shape[i]*(1-k) + r.shape[(i+1)%n]*k);
+        pts.push(fromFrame(f, a0 + (a1-a0)*k, rad).p);
+      }
+      path(pts, true);
+    }
+    // --- bullets and sparks
+    ctx.shadowColor = '#FFE94A'; ctx.fillStyle = '#FFE94A';
+    for(const b of bullets){ const q = proj(b.p); ctx.beginPath(); ctx.arc(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 2.6, 0, 6.2832); ctx.fill(); }
+    ctx.shadowColor = '#FF2BD6'; ctx.fillStyle = '#FF9DEC';
+    for(const s of sparks){ const q = proj(s.p); ctx.globalAlpha = Math.min(1, s.life*2.5); ctx.fillRect(VS/2 + q[0]*RP - 1, VS/2 - q[1]*RP - 1, 2.2, 2.2); }
+    ctx.globalAlpha = 1;
+    // --- ship, always at the centre
+    if(!over && (safe <= 0 || Math.floor(clock*10) % 2)){
+      const s = Math.max(7, .075*PX());
+      ctx.save(); ctx.translate(VS/2, VS/2); ctx.rotate(-ship.th);
+      ctx.strokeStyle = '#19F0FF'; ctx.shadowColor = '#19F0FF'; ctx.shadowBlur = 12; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(s*1.25, 0); ctx.lineTo(-s*.85, s*.8); ctx.lineTo(-s*.45, 0); ctx.lineTo(-s*.85, -s*.8); ctx.closePath(); ctx.stroke();
+      if(keys.thrust && Math.floor(clock*30) % 2){ ctx.strokeStyle = '#FFE94A'; ctx.shadowColor = '#FFE94A'; ctx.beginPath(); ctx.moveTo(-s*.6, s*.4); ctx.lineTo(-s*1.6, 0); ctx.lineTo(-s*.6, -s*.4); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = K > 0 ? '#19F0FF' : '#FF2BD6'; ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(VS/2, VS/2, RP, 0, 6.2832); ctx.stroke(); ctx.shadowBlur = 0;
+}
+
+/* ================= loop ================= */
+let last = performance.now();
+function frame(now){
+  const dt = Math.max(0, Math.min(.033, (now - last)/1000));     // never negative, never a huge step
+  last = now;
+  if(running && !paused) update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+resize(); showMenu('Geodesic', 'Rocks and a ship, in curved space.');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -135,6 +135,27 @@ Pong in a universe where light is slow (`C` = 900 field units a second on an
 Knobs, at the top of the `<script>`: `C` (lower is more relativistic), `BETA0`,
 `KICK`, `BETA_MAX`, `PAD_BETA`, `AI_BETA`, `AI_ERR` and `WIN`.
 
+## Geodesic (`geodesic/`)
+
+Rocks and a ship, in non-Euclidean space. Pick a universe from the title card:
+
+- **Sphere** (curvature +1). Space closes on itself: fly straight and you come home,
+  and so do your shots, which can hit you after one lap. The view is an azimuthal
+  equidistant map centred on the ship, so the rim is the single point on the far
+  side of the world and rocks there smear around it.
+- **Saddle** (curvature −1), the hyperbolic plane drawn as a Poincaré disc. There is
+  far more room than there looks, paths spread apart, and the rim is infinitely far
+  away. Because the plane is infinite, play is kept inside a walled arena.
+
+Under the hood both worlds are the same code. Points are 3-vectors on the unit sphere
+or the hyperboloid; the ship stays at the origin and everything else is moved by
+isometries (rotations, or Lorentz boosts), then steps along its own geodesic. Rock
+outlines are true geodesic shapes, which is why they bend with the geometry.
+
+Controls: `←` `→` turn, `↑` thrust, Space fire, `P` pause; a touch pad on phones.
+Knobs at the top of the `<script>`: `ARENA`, ship handling (`SHIP_ACC`, `SHIP_MAX`,
+`TURN`), `BULLET_V`, and the rock tables `ROCK_R`, `ROCK_V`, `ROCK_PTS`.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the
