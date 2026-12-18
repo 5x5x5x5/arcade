@@ -263,6 +263,10 @@ function tryRotate(a, b){
     n[a] = p[a] - db; n[b] = p[b] + da;
     return n;
   });
+  // A turn in a plane the piece is flat in changes nothing: report that as a miss,
+  // so the spin buttons can fall through to the plane that does something.
+  const same = new Set(piece.cells.map(c => c.join()));
+  if(rot.every(c => same.has(c.join()))) return false;
   for(const k of KICKS){
     const c = shifted(rot, k);
     if(fits(c)){ piece.cells = c; return true; }
