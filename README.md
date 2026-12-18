@@ -110,6 +110,31 @@ which holds a 3D rotation: the axis in `(x, y, z)` and half the angle in `w`.
 Levels are plain data in the `LEVELS` array: the moves allowed, plus `start` and
 `target` as move sequences. Par is computed, so a new level needs no hand-tuning.
 
+## Lorentz Pong (`lorentz-pong/`)
+
+Pong in a universe where light is slow (`C` = 900 field units a second on an
+800-unit court), so special relativity changes how you play. First to 7.
+
+- **Speed limit.** Each hit adds rapidity, not speed, in the paddle's rest frame, so
+  the ball approaches light speed and never reaches it. A moving paddle adds to the
+  ball by the relativistic velocity-addition formula.
+- **Light delay.** In *Paddle's eye* view the ball is drawn at its retarded position:
+  the point on its past path whose light is only now reaching your paddle. A ball
+  coming at you at 0.8c is really at a fifth of the distance it appears to be. The
+  opponent's paddle is seen late too.
+- **Radar** rings the ball's true position. Turn it off for the hard version.
+  *Lab frame* view drops the light delay and shows everything where it is.
+- **Doppler shift.** The ball is blue approaching and red receding, from the exact
+  relativistic Doppler factor.
+- **Length contraction.** The ball squashes by 1/γ along its motion. So does a
+  fast-moving paddle, which makes lunging cost you reach.
+- **Time dilation.** The gauges show the ball's own clock falling behind yours.
+- Yellow rings are flashes from each hit, spreading at exactly c.
+- The opponent plays by the same rules: it only reacts once the ball's light reaches it.
+
+Knobs, at the top of the `<script>`: `C` (lower is more relativistic), `BETA0`,
+`KICK`, `BETA_MAX`, `PAD_BETA`, `AI_BETA`, `AI_ERR` and `WIN`.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the

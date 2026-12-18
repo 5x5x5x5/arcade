@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Lorentz Pong</title>
+<meta name="description" content="Pong near the speed of light: light delay, Doppler shift, length contraction and time dilation.">
+<meta name="theme-color" content="#05030F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lorentz Pong">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%93%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#19F0FF; --hot:#FF2BD6; --bg:#0D0720; --gold:#FFE94A; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    font-family:'Nunito',sans-serif; color:var(--ink);
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD62b 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A);
+    display:flex; flex-direction:column; align-items:center;
+    min-height:100vh; overflow:hidden; touch-action:none;
+    user-select:none; -webkit-user-select:none;
+    padding-top:env(safe-area-inset-top);
+  }
+  header{ text-align:center; padding:8px 10px 0; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+    font-size:clamp(1.1rem, 5vw, 1.7rem); text-shadow:0 0 10px var(--ink), 0 0 22px #19F0FF88;
+  }
+  h1 .d{ color:var(--hot); text-shadow:0 0 10px var(--hot), 0 0 22px #FF2BD688; }
+  .hud{ display:flex; align-items:center; gap:6px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .btn{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); border-radius:12px;
+    padding:4px 9px; box-shadow:0 0 10px #19F0FF66, inset 0 0 8px #19F0FF22; cursor:pointer; text-decoration:none;
+  }
+  .btn:active{ transform:translateY(2px); background:#19F0FF33; }
+  .btn:focus-visible{ outline:3px solid var(--hot); outline-offset:2px; }
+  .btn.off{ opacity:.45; }
+  .home{ position:fixed; left:10px; top:calc(8px + env(safe-area-inset-top)); z-index:6; }
+  #gauges{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:clamp(.72rem, 3.1vw, .92rem);
+    margin-top:6px; text-align:center; color:#D9F9FF; min-height:1.3em; padding:0 8px;
+  }
+  #gauges b{ color:var(--gold); font-weight:600; }
+  #wrap{ position:relative; margin-top:6px; }
+  canvas{ display:block; touch-action:none; }
+  #toast{
+    position:absolute; left:50%; top:14%; transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:clamp(1.1rem, 5.4vw, 1.7rem);
+    color:#05030F; background:var(--hot); padding:6px 18px; border-radius:18px;
+    box-shadow:0 0 18px var(--hot); pointer-events:none; white-space:nowrap; z-index:3;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-3deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  .hint{ color:#D9F9FF; opacity:.6; font-weight:800; font-size:.74rem; margin-top:6px; text-align:center; padding:0 10px; }
+  #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#05030Fd9; z-index:8; padding:14px; }
+  #overlay.hidden{ display:none; }
+  .card{
+    background:var(--bg); border:2px solid var(--ink); border-radius:18px; padding:14px 18px;
+    box-shadow:0 0 18px #19F0FF88; text-align:center; max-width:440px; max-height:94vh; overflow:auto;
+  }
+  .card .big{ font-size:2rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; font-size:1.3rem; margin-top:2px; text-shadow:0 0 10px #19F0FF88; }
+  .card p{ font-weight:800; margin-top:6px; font-size:.9rem; line-height:1.36; color:#D9F9FF; }
+  .card ul{ text-align:left; font-weight:800; font-size:.84rem; margin:8px 0 0 18px; line-height:1.42; color:#D9F9FF; }
+  .card b{ color:var(--gold); }
+  .card .go{ margin-top:12px; font-size:1.1rem; padding:6px 18px; background:var(--hot); color:#05030F; border-color:var(--hot); box-shadow:0 0 14px var(--hot); }
+  body::before{ content:''; position:fixed; inset:0; pointer-events:none; z-index:7; background:repeating-linear-gradient(transparent 0 2px, #00000028 2px 3px); }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Lorentz <span class="d">Pong</span></h1>
+  <div class="hud">
+    <button class="btn" id="viewBtn" aria-label="Switch view">👁 Paddle’s eye</button>
+    <button class="btn" id="radarBtn" aria-label="Toggle radar">📡 Radar</button>
+    <button class="btn" id="helpBtn" aria-label="How it works">?</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+<div id="gauges"></div>
+<div id="wrap">
+  <canvas id="field"></canvas>
+  <div id="toast" role="status"></div>
+</div>
+<div class="hint" id="hint">Drag to move your paddle · arrows / W S · P pause</div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* ================= tuning knobs ================= */
+const C        = 900;    // the speed of light, in field units per second. Lower = more relativistic.
+const BETA0    = 0.35;   // serve speed, as a fraction of c
+const KICK     = 0.11;   // rapidity added by every paddle hit
+const BETA_MAX = 0.95;   // hard cap so rallies stay (barely) playable
+const PAD_BETA = 0.60;   // your paddle's top speed, as a fraction of c
+const AI_BETA  = 0.40;   // the opponent's top speed
+const AI_ERR   = 22;     // how far off the opponent aims, in field units
+const WIN      = 7;      // points to win
+
+const L = 800, WD = 500;            // field: length (between paddles) and width
+const PAD_A = 34, PAD_T = 12, PAD_H = 96, R = 11;
+const STEP = 1/240;
+
+/* ================= relativity helpers (speeds in units of c) ================= */
+const gammaOf = b => 1/Math.sqrt(Math.max(1e-9, 1 - b*b));
+// Lorentz velocity transformation into a frame moving at speed u along the width axis.
+function boost(v, u){
+  const k = 1 - v.b*u;
+  return { a: v.a/(gammaOf(u)*k), b: (v.b - u)/k };
+}
+// Relativistic Doppler factor for a source with velocity v seen from obs. >1 is blueshift.
+function doppler(p, v, obs){
+  const dx = obs.a - p.a, dy = obs.b - p.b, d = Math.hypot(dx, dy) || 1;
+  const br = (v.a*dx + v.b*dy)/d;                       // radial speed toward the observer
+  return 1/(gammaOf(Math.hypot(v.a, v.b))*(1 - br));
+}
+
+/* ================= state ================= */
+let t = 0;                                  // lab time
+let ball, me, ai, score, serveAt, running = false, paused = false, over = false;
+let hist = [], aiHist = [], rings = [], topBeta = 0, rally = 0, aiAim = 0;
+let view = 'eye', radar = true;
+try{ if(localStorage.getItem('lorentzView') === 'lab') view = 'lab'; if(localStorage.getItem('lorentzRadar') === '0') radar = false; }catch(e){}
+let bestBeta = 0;
+try{ bestBeta = +localStorage.getItem('lorentzBestBeta') || 0; }catch(e){}
+
+function newBall(dir){
+  // velocity in units of c; tau is the ball's own (proper) time
+  ball = { a:L/2, b:WD/2, va:0, vb:0, tau:0, live:false, dir };
+  serveAt = t + 1.1; rally = 0;
+}
+function launch(){
+  const ang = (Math.random()*50 - 25)*Math.PI/180;
+  ball.va = ball.dir*BETA0*Math.cos(ang); ball.vb = BETA0*Math.sin(ang); ball.live = true;
+  aiAim = (Math.random()*2 - 1)*AI_ERR;
+}
+function start(){
+  t = 0; score = [0,0]; hist = []; aiHist = []; rings = []; topBeta = 0;
+  me = { b:WD/2, v:0, target:WD/2, key:0 };
+  ai = { b:WD/2, v:0 };
+  over = false; paused = false; running = true;
+  newBall(Math.random() < .5 ? -1 : 1);
+  $('overlay').classList.add('hidden');
+  ping(523,.08); ping(784,.1,.08);
+}
+const padLen = v => PAD_H/gammaOf(v);        // a moving paddle is length-contracted along its motion
+
+/* ================= physics ================= */
+function hitPaddle(pad, side){
+  // side: -1 = my paddle (ball must leave heading +a), +1 = opponent
+  const half = padLen(pad.v)/2;
+  const off = Math.max(-1, Math.min(1, (ball.b - pad.b)/(half + R)));
+  // 1. go to the paddle's rest frame  2. bounce and add rapidity there  3. come back to the lab
+  const vp = boost({a:ball.va, b:ball.vb}, pad.v);
+  const rap = Math.atanh(Math.min(.999, Math.hypot(vp.a, vp.b))) + KICK;
+  const sp = Math.tanh(rap), ang = off*0.95;
+  let out = boost({ a: -side*sp*Math.cos(ang), b: sp*Math.sin(ang) }, -pad.v);
+  let s = Math.hypot(out.a, out.b);
+  if(s > BETA_MAX){ out.a *= BETA_MAX/s; out.b *= BETA_MAX/s; s = BETA_MAX; }
+  // keep it from going nearly sideways
+  if(Math.abs(out.a) < s*0.45){ out.a = -side*s*0.45; out.b = Math.sign(out.b || 1)*s*Math.sqrt(1 - 0.45*0.45); }
+  ball.va = out.a; ball.vb = out.b;
+  ball.a = side < 0 ? PAD_A + PAD_T/2 + R : L - PAD_A - PAD_T/2 - R;
+  rally++; topBeta = Math.max(topBeta, s);
+  rings.push({a:ball.a, b:ball.b, t0:t});
+  ping(side < 0 ? 440 : 330, .07, 0, 'square', .08); ping(880*s, .09, .03);
+  if(side < 0) aiAim = (Math.random()*2 - 1)*AI_ERR;
+  if(s > .9 && rally > 2 && !hitPaddle.warned){ hitPaddle.warned = true; toast('β > 0.9 — hold on!'); }
+}
+function point(who){
+  score[who]++; ball.live = false;
+  ping(who === 0 ? 660 : 196, .25, 0, who === 0 ? 'triangle' : 'sawtooth', .1);
+  if(topBeta > bestBeta){ bestBeta = topBeta; try{ localStorage.setItem('lorentzBestBeta', bestBeta); }catch(e){} }
+  if(score[who] >= WIN){ gameOver(who); return; }
+  toast(who === 0 ? 'Your point!' : 'Their point');
+  hitPaddle.warned = false;
+  newBall(who === 0 ? 1 : -1);          // serve toward whoever just won the point's opponent
+}
+function physics(dt){
+  t += dt;
+  // --- my paddle: chase the pointer, or follow the keys, never faster than PAD_BETA·c
+  const want = me.key ? me.key*PAD_BETA : Math.max(-PAD_BETA, Math.min(PAD_BETA, (me.target - me.b)*14/C));
+  me.v += (want - me.v)*Math.min(1, dt*16);
+  me.b += me.v*C*dt;
+  // --- opponent: plays by the same physics. It only knows what the ball's light has told it,
+  //     so after you hit a fast ball it reacts late, then has a speed limit of its own.
+  let goal = WD/2;
+  const seen = ball.live ? retarded({a:L - PAD_A, b:ai.b}) : null;
+  if(seen && seen.va > 0){
+    const time = (L - PAD_A - seen.a)/(seen.va*C);
+    let y = seen.b + seen.vb*C*time;                         // unfold the wall bounces
+    const span = WD - 2*R; y = ((y - R) % (2*span) + 2*span) % (2*span); if(y > span) y = 2*span - y;
+    goal = y + R + aiAim;
+  }
+  const aw = Math.max(-AI_BETA, Math.min(AI_BETA, (goal - ai.b)*9/C));
+  ai.v += (aw - ai.v)*Math.min(1, dt*10);
+  ai.b += ai.v*C*dt;
+  for(const p of [me, ai]){
+    const h = padLen(p.v)/2;
+    if(p.b < h){ p.b = h; p.v = Math.max(0, p.v); } if(p.b > WD - h){ p.b = WD - h; p.v = Math.min(0, p.v); }
+  }
+  // --- ball
+  if(!ball.live){ if(t >= serveAt && !over) launch(); }
+  else{
+    const pa = ball.a;
+    ball.a += ball.va*C*dt; ball.b += ball.vb*C*dt;
+    ball.tau += dt/gammaOf(Math.hypot(ball.va, ball.vb));    // time dilation: the ball's clock runs slow
+    if(ball.b < R){ ball.b = 2*R - ball.b; ball.vb = Math.abs(ball.vb); ping(260,.04,0,'triangle',.05); }
+    if(ball.b > WD - R){ ball.b = 2*(WD - R) - ball.b; ball.vb = -Math.abs(ball.vb); ping(260,.04,0,'triangle',.05); }
+    const faceMe = PAD_A + PAD_T/2 + R, faceAi = L - PAD_A - PAD_T/2 - R;
+    if(ball.va < 0 && pa >= faceMe && ball.a < faceMe && Math.abs(ball.b - me.b) <= padLen(me.v)/2 + R) hitPaddle(me, -1);
+    else if(ball.va > 0 && pa <= faceAi && ball.a > faceAi && Math.abs(ball.b - ai.b) <= padLen(ai.v)/2 + R) hitPaddle(ai, 1);
+    else if(ball.a < -40) point(1);
+    else if(ball.a > L + 40) point(0);
+  }
+  // --- remember the past: light needs it
+  hist.push({t, a:ball.a, b:ball.b, va:ball.va, vb:ball.vb, tau:ball.tau});
+  if(hist.length > 720) hist.shift();
+  aiHist.push({t, b:ai.b, v:ai.v});
+  if(aiHist.length > 720) aiHist.shift();
+  rings = rings.filter(r => t - r.t0 < 1.3);
+}
+// Where the ball APPEARS to be from obs right now: the point on its past path whose light
+// is only just arriving. Solve |ball(tr) − obs| = c·(t − tr) by walking back through history.
+function retarded(obs){
+  for(let n = hist.length - 1; n > 0; n--){
+    const h = hist[n];
+    if(C*(t - h.t) >= Math.hypot(h.a - obs.a, h.b - obs.b)){
+      // light from this sample has arrived; the crossing lies between it and the next newer one
+      const g = hist[Math.min(hist.length - 1, n + 1)];
+      const f0 = C*(t - h.t) - Math.hypot(h.a - obs.a, h.b - obs.b);
+      const f1 = C*(t - g.t) - Math.hypot(g.a - obs.a, g.b - obs.b);
+      const k = f0 - f1 > 1e-9 ? Math.max(0, Math.min(1, f0/(f0 - f1))) : 0;
+      return { a:h.a + (g.a - h.a)*k, b:h.b + (g.b - h.b)*k, va:h.va, vb:h.vb, tau:h.tau + (g.tau - h.tau)*k };
+    }
+  }
+  return hist.length ? hist[0] : ball;
+}
+function aiSeen(){
+  // the opponent's paddle is also seen late, by its light-travel time to my paddle
+  const delay = Math.hypot(L - 2*PAD_A, ai.b - me.b)/C, when = t - delay;
+  for(let n = aiHist.length - 1; n >= 0; n--) if(aiHist[n].t <= when) return aiHist[n];
+  return aiHist[0] || ai;
+}
+
+/* ================= input ================= */
+const $ = id => document.getElementById(id);
+const cv = $('field'), ctx = cv.getContext('2d');
+let VW = 360, VH = 500, SC = 1, portrait = false;
+function resize(){
+  const availW = innerWidth - 12, availH = innerHeight - 170;
+  portrait = availH > availW*1.05;
+  SC = portrait ? Math.min(availW/WD, availH/L) : Math.min(availW/L, availH/WD, 1.25);
+  VW = Math.round((portrait ? WD : L)*SC); VH = Math.round((portrait ? L : WD)*SC);
+  const DPR = Math.min(devicePixelRatio||1, 2);
+  cv.width = VW*DPR; cv.height = VH*DPR; cv.style.width = VW+'px'; cv.style.height = VH+'px';
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  $('hint').textContent = portrait ? 'Drag left and right to move your paddle' : 'Drag (or arrows / W S) to move your paddle · P pause';
+}
+addEventListener('resize', resize);
+// field (a = along, b = across) -> screen. In portrait the field is turned so you sit at the bottom.
+const sx = (a, b) => portrait ? b*SC : a*SC;
+const sy = (a, b) => portrait ? (L - a)*SC : b*SC;
+function pointer(e){
+  const r = cv.getBoundingClientRect();
+  me.target = portrait ? (e.clientX - r.left)/SC : (e.clientY - r.top)/SC; me.key = 0;
+}
+addEventListener('pointerdown', e => { if(running && !paused && !e.target.closest('button,a')) pointer(e); });
+addEventListener('pointermove', e => { if(running && !paused && (e.buttons || e.pointerType === 'mouse')) pointer(e); });
+const KEYDIR = {arrowup:-1, w:-1, arrowleft:-1, a:-1, arrowdown:1, s:1, arrowright:1, d:1};
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if(!running || over){ if(k === ' ' || k === 'enter'){ e.preventDefault(); start(); } return; }
+  if(k === 'p' || k === 'escape'){ togglePause(); return; }
+  if(KEYDIR[k]){ e.preventDefault(); me.key = KEYDIR[k]; }
+});
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); if(KEYDIR[k] && me && me.key === KEYDIR[k]){ me.key = 0; me.target = me.b; } });
+
+/* ================= sound, toast, cards ================= */
+let audio = null, muted = false;
+$('sound').addEventListener('click', () => { muted = !muted; $('sound').textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='triangle', vol=.09){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t0 = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0+len);
+    o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0+len);
+  }catch(e){}
+}
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1000); }
+function showCard(html, label, go){
+  const card = $('card'); card.innerHTML = html;
+  const b = document.createElement('button'); b.className = 'btn go'; b.textContent = label; b.addEventListener('click', go);
+  card.appendChild(b); $('overlay').classList.remove('hidden');
+}
+const HOW = `<ul>
+  <li><b>The speed limit.</b> Every hit adds speed, but the ball only creeps toward light speed (β = 1) and never gets there.</li>
+  <li><b>You see the past.</b> In <b>Paddle’s eye</b> view the ball is drawn where it was when its light left it. A fast ball coming at you is much closer than it looks.</li>
+  <li><b>Radar</b> draws a ring where the ball really is. Turn it off for the honest, brutal version.</li>
+  <li><b>Doppler.</b> The ball is blue coming toward you and red going away.</li>
+  <li><b>Contraction.</b> The ball squashes along its motion, and so does your paddle when it moves fast.</li>
+  <li><b>Time dilation.</b> The ball’s clock runs slower than yours.</li>
+</ul>`;
+function showMenu(){
+  showCard(`<div class="big">🏓💫</div><h2>Lorentz Pong</h2><p>Pong, in a universe where light is slow. First to <b>${WIN}</b>.</p>${HOW}
+    ${bestBeta ? `<p>Fastest ball so far: <b>${bestBeta.toFixed(3)} c</b></p>` : ''}`, 'Serve', start);
+}
+function togglePause(){
+  if(!running || over) return;
+  paused = !paused;
+  if(paused) showCard(`<div class="big">⏸</div><h2>Paused</h2>${HOW}`, 'Resume', togglePause);
+  else { $('overlay').classList.add('hidden'); last = performance.now(); }
+}
+$('helpBtn').addEventListener('click', () => { if(running && !over){ if(!paused) togglePause(); } else showMenu(); });
+function gameOver(who){
+  over = true; running = false;
+  (who === 0 ? [523,659,784,1047] : [392,330,262,196]).forEach((f,i) => ping(f, .16, i*.1, who === 0 ? 'triangle' : 'sawtooth'));
+  setTimeout(() => showCard(`<div class="big">${who === 0 ? '🏆' : '🫠'}</div><h2>${who === 0 ? 'You win!' : 'The machine wins'}</h2>
+    <p>${score[0]} – ${score[1]}</p><p>Fastest ball this match: <b>${topBeta.toFixed(3)} c</b> (γ = ${gammaOf(topBeta).toFixed(2)})${topBeta >= bestBeta && topBeta > 0 ? '<br>⭐ Your record' : ''}</p>`,
+    'Play again', start), 500);
+}
+function syncButtons(){
+  $('viewBtn').textContent = view === 'eye' ? '👁 Paddle’s eye' : '🔭 Lab frame';
+  $('radarBtn').classList.toggle('off', !radar);
+  $('radarBtn').style.display = view === 'eye' ? '' : 'none';
+}
+$('viewBtn').addEventListener('click', () => { view = view === 'eye' ? 'lab' : 'eye'; try{ localStorage.setItem('lorentzView', view); }catch(e){} syncButtons(); $('viewBtn').blur(); });
+$('radarBtn').addEventListener('click', () => { radar = !radar; try{ localStorage.setItem('lorentzRadar', radar ? '1' : '0'); }catch(e){} syncButtons(); $('radarBtn').blur(); });
+document.addEventListener('visibilitychange', () => { if(document.hidden && running && !paused && !over) togglePause(); });
+
+/* ================= render ================= */
+const stars = Array.from({length:70}, () => ({a:Math.random()*L, b:Math.random()*WD, s:Math.random()*1.4 + .3}));
+function hueOf(D){ return Math.max(0, Math.min(275, 55 + 105*Math.log2(D))); }   // 1 = yellow, >1 blue, <1 red
+function drawBall(p, alpha){
+  const beta = Math.hypot(p.va, p.vb), g = gammaOf(beta);
+  const D = doppler(p, {a:p.va, b:p.vb}, {a:PAD_A, b:me.b});
+  const col = beta < 1e-4 ? '#ffffff' : `hsl(${hueOf(D)} 100% ${Math.min(78, 52 + 8*Math.abs(Math.log2(D)))}%)`;
+  // velocity direction on screen, so the squash lines up with the motion
+  const ang = portrait ? Math.atan2(-p.va, p.vb) : Math.atan2(p.vb, p.va);
+  ctx.save(); ctx.translate(sx(p.a, p.b), sy(p.a, p.b)); ctx.rotate(ang);
+  ctx.globalAlpha = alpha; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.ellipse(0, 0, Math.max(1.5, R*SC/g), R*SC, 0, 0, Math.PI*2); ctx.fill();   // length contraction: 1/γ along the motion
+  ctx.restore(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+}
+function drawPaddle(a, p, col){
+  const h = padLen(p.v), x0 = sx(a - PAD_T/2, p.b - h/2), y0 = sy(a - PAD_T/2, p.b - h/2), x1 = sx(a + PAD_T/2, p.b + h/2), y1 = sy(a + PAD_T/2, p.b + h/2);
+  ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.roundRect(Math.min(x0,x1), Math.min(y0,y1), Math.abs(x1-x0), Math.abs(y1-y0), 4); ctx.fill(); ctx.shadowBlur = 0;
+}
+function draw(){
+  ctx.clearRect(0,0,VW,VH);
+  ctx.fillStyle = '#080416'; ctx.beginPath(); ctx.roundRect(0,0,VW,VH,10); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  for(const s of stars){ ctx.globalAlpha = .25 + s.s*.25; ctx.fillRect(sx(s.a,s.b), sy(s.a,s.b), s.s, s.s); }
+  ctx.globalAlpha = 1;
+  // centre line
+  ctx.strokeStyle = '#19F0FF55'; ctx.lineWidth = 2; ctx.setLineDash([8,8]);
+  ctx.beginPath(); ctx.moveTo(sx(L/2,0), sy(L/2,0)); ctx.lineTo(sx(L/2,WD), sy(L/2,WD)); ctx.stroke(); ctx.setLineDash([]);
+  // score
+  ctx.fillStyle = '#19F0FF33'; ctx.font = `700 ${Math.round(64*SC)}px Fredoka, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  if(score){ ctx.fillText(score[0], sx(L*.25, WD/2), sy(L*.25, WD/2)); ctx.fillText(score[1], sx(L*.75, WD/2), sy(L*.75, WD/2)); }
+  if(!me) return;
+  // flashes of light from each paddle hit, spreading at exactly c
+  for(const r of rings){
+    const age = t - r.t0;
+    ctx.strokeStyle = '#FFE94A'; ctx.globalAlpha = Math.max(0, .5*(1 - age/1.3)); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(sx(r.a, r.b), sy(r.a, r.b), C*age*SC, 0, Math.PI*2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const eye = view === 'eye';
+  drawPaddle(PAD_A, me, '#19F0FF');
+  drawPaddle(L - PAD_A, eye ? aiSeen() : ai, '#FF2BD6');
+  if(eye){
+    const seen = retarded({a:PAD_A, b:me.b});
+    if(radar && ball.live){                       // where the ball really is right now
+      ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = .75; ctx.lineWidth = 1.5; ctx.setLineDash([4,4]);
+      ctx.beginPath(); ctx.arc(sx(ball.a, ball.b), sy(ball.a, ball.b), (R + 5)*SC, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = .28; ctx.beginPath(); ctx.moveTo(sx(seen.a, seen.b), sy(seen.a, seen.b)); ctx.lineTo(sx(ball.a, ball.b), sy(ball.a, ball.b)); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    drawBall(seen, 1);
+    shown = seen;
+  } else { drawBall(ball, 1); shown = ball; }
+  ctx.strokeStyle = '#19F0FF'; ctx.lineWidth = 2; ctx.shadowColor = '#19F0FF'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.roundRect(1,1,VW-2,VH-2,10); ctx.stroke(); ctx.shadowBlur = 0;
+}
+let shown = null, gaugeAt = 0;
+function gauges(now){
+  if(now - gaugeAt < 90 || !me) return; gaugeAt = now;
+  const beta = Math.hypot(ball.va, ball.vb), g = gammaOf(beta);
+  const lag = shown && view === 'eye' ? Math.hypot(shown.a - ball.a, shown.b - ball.b) : 0;
+  $('gauges').innerHTML = `β <b>${beta.toFixed(2)}</b> · γ <b>${g.toFixed(2)}</b> · ball clock <b>${(shown ? shown.tau : 0).toFixed(1)}s</b> / yours <b>${Math.max(0, t - (serveAt - 1.1)).toFixed(1)}s</b>`
+    + (view === 'eye' ? ` · image lag <b>${Math.round(lag)}</b>` : '');
+}
+
+/* ================= loop ================= */
+let last = performance.now(), acc = 0;
+function frame(now){
+  if(running && !paused){
+    acc += Math.max(0, Math.min(.1, (now - last)/1000));      // never negative, never a huge catch-up
+    while(acc >= STEP && running){ acc -= STEP; physics(STEP); }
+  }
+  last = now;
+  draw(); gauges(now);
+  requestAnimationFrame(frame);
+}
+resize(); syncButtons(); showMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
