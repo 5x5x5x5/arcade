@@ -81,6 +81,10 @@
     background:#6B3F1744; z-index:8; padding:16px;
   }
   #overlay.hidden{ display:none; }
+  #explainer{ position:fixed; inset:0; z-index:20; background:#05030F; display:flex; }
+  #explainer.hidden{ display:none; }
+  #explainer iframe{ flex:1; border:0; width:100%; height:100%; }
+  #closeExplainer{ position:absolute; right:10px; top:calc(10px + env(safe-area-inset-top)); z-index:1; }
   .card{
     background:var(--cream); border:4px solid var(--syrup); border-radius:20px;
     box-shadow:0 6px 0 var(--syrup); padding:16px 20px; text-align:center; max-width:400px;
@@ -168,6 +172,7 @@
 <div class="hint keys">← → move · ↑ turn · ↓ / Space drop · A D hop Z · W S hop W · Q Z-spin · E W-spin · R twist · P pause</div>
 
 <div id="overlay"><div class="card" id="card"></div></div>
+<div id="explainer" class="hidden"><iframe title="How Hyper Stack 4D works" allow="autoplay"></iframe><button class="btn" id="closeExplainer" aria-label="Close the explainer">✕ Close</button></div>
 
 <script>
 'use strict';
@@ -367,6 +372,7 @@ const KEYS = {arrowleft:'left', arrowright:'right', arrowdown:'down', arrowup:'r
   ' ':'drop', a:'hopZ', d:'hopZ', w:'hopW', s:'hopW', q:'spinZ', e:'spinW', r:'twist'};
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
+  if(!document.getElementById('explainer').classList.contains('hidden')){ if(k === 'escape') closeExplainer(); return; }
   if(!running || dead){ if(k === ' ' || k === 'enter'){ e.preventDefault(); start(); } return; }
   if(k === 'p' || k === 'escape'){ togglePause(); return; }
   if(KEYS[k]){ e.preventDefault(); if(e.repeat && !['left','right','down'].includes(KEYS[k])) return; act(KEYS[k]); }
@@ -434,8 +440,23 @@ function showCard(html, label, onGo){
   const pick = document.createElement('button'); pick.className = 'btn pick'; pick.id = 'skinPick';
   pick.addEventListener('click', toggleSkin);
   card.append(document.createElement('br'), pick);
+  const watch = document.createElement('button'); watch.className = 'btn pick'; watch.id = 'watchBtn'; watch.textContent = '🎬 Watch how it works';
+  watch.addEventListener('click', openExplainer);
+  card.append(' ', watch);
   overlay.classList.remove('hidden');
   applySkin();
+}
+// The explainer animation lives in its own page; show it in a frame over the game.
+function openExplainer(){
+  if(running && !dead && !paused) togglePause();
+  const box = document.getElementById('explainer');
+  box.querySelector('iframe').src = 'explainer.html';
+  box.classList.remove('hidden');
+}
+function closeExplainer(){
+  const box = document.getElementById('explainer');
+  box.classList.add('hidden');
+  box.querySelector('iframe').src = 'about:blank';      // unloading the page also stops its sound
 }
 const HOW = `
   <ul>
@@ -470,6 +491,7 @@ function togglePause(){
   if(paused) showCard(`<div class="big">☕</div><h2>Paused</h2>${HOW}`, 'Resume', togglePause);
   else { overlay.classList.add('hidden'); last = performance.now(); }
 }
+document.getElementById('closeExplainer').addEventListener('click', closeExplainer);
 document.getElementById('help').addEventListener('click', () => {
   if(running && !dead){ if(!paused) togglePause(); } else showMenu();
 });

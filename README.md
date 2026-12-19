@@ -84,6 +84,8 @@ Falling blocks in a real four-dimensional well, 5 x 11 x 2 x 2.
   Hyper Clear, worth far more.
 - Two skins: the arcade's cozy look and a dark neon cyberpunk one. Switch with the
   🌆 button in the HUD or on the start and pause cards; the choice is remembered.
+- **Watch how it works**, on the start and pause cards, plays a short animated
+  explainer with sound (`hyper-stack/explainer.html`, which also runs on its own).
 - Touch pad on phones and tablets; `←` `→` `↑` `↓` and Space on a keyboard; `P` pauses.
 
 Difficulty knobs, at the top of the `<script>`: `X`/`Y` (board size), `START_TICK`,

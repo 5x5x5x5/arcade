@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<title>Hyper Stack 4D explainer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#05030F;color:#19F0FF;font-family:Fredoka,system-ui,sans-serif}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+  canvas{display:block;width:min(100vw, calc((100vh - 64px) * 16 / 9));height:auto;cursor:pointer}
+  #bar{display:flex;align-items:center;gap:10px;width:min(96vw, 900px)}
+  #bar button{font:600 15px Fredoka,system-ui,sans-serif;background:#1B0B3A;color:#19F0FF;border:2px solid #19F0FF;border-radius:10px;padding:5px 12px;cursor:pointer;min-width:74px}
+  #bar input{flex:1;accent-color:#FF2BD6}
+  #bar span{font-size:14px;min-width:86px;text-align:right;font-variant-numeric:tabular-nums}
+  body.frames #bar, body.frames #startBtn{display:none}
+  #stage{position:relative;line-height:0}
+  #startBtn{position:absolute;inset:0;margin:auto;width:clamp(92px, 24vw, 150px);height:clamp(92px, 24vw, 150px);border-radius:50%;cursor:pointer;
+    font:700 clamp(14px, 3.6vw, 20px) Fredoka,system-ui,sans-serif;color:#05030F;background:#FF2BD6;border:none;box-shadow:0 0 40px #FF2BD6}
+  #startBtn small{display:block;font-size:13px;font-weight:600;margin-top:4px}
+  #startBtn.gone{display:none}
+  #turn{display:none;font:600 13px Fredoka,system-ui,sans-serif;opacity:.7}
+  @media (orientation:portrait) and (max-width:600px){ body:not(.frames) #turn{display:block} }
+</style></head>
+<body><div id="stage"><canvas id="c" width="1280" height="720"></canvas><button id="startBtn">▶ Play<small>with sound</small></button></div>
+<div id="bar"><button id="pp">Pause</button><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><span id="clock">0:00 / 0:00</span><button id="mute" aria-label="Toggle sound" style="min-width:0">🔊</button></div>
+<div id="turn">Turn your phone sideways for a bigger picture</div>
+<script>
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 1280, H = 720, X = 5, Y = 11;
+const COL = {I:'#19F0FF', O:'#FFE94A', T:'#C45BFF', L:'#FF8A1F', J:'#3D7BFF', S:'#39FF88', Z:'#FF2BD6', F:'#7A86B8'};
+const ease = u => { u = Math.max(0, Math.min(1, u)); return u*u*(3 - 2*u); };
+const seg = (t, a, b) => ease((t - a)/(b - a));          // 0 before a, 1 after b, smooth between
+const lerp = (a, b, u) => a + (b - a)*u;
+
+/* ---------- layouts ---------- */
+let LAY;
+const ONE  = { cell:44, org:() => [270, 130] };
+const FOUR = { cell:24, org:(z, w) => [215 + z*(X*24 + 80), 82 + w*(Y*24 + 44)] };
+const P = (x, y, z=0, w=0) => { const o = LAY.org(z, w); return [o[0] + x*LAY.cell, o[1] + y*LAY.cell]; };
+// position of a cell that is hopping from one board to another (u: 0 -> 1), lifted in an arc
+function hop(x, y, a, b, u){
+  const p = P(x, y, a[0], a[1]), q = P(x, y, b[0], b[1]), e = ease(u);
+  return [lerp(p[0], q[0], e), lerp(p[1], q[1], e) - Math.sin(Math.PI*e)*26];
+}
+function travel(from, to, u){                              // cell -> cell, possibly across boards
+  const p = P(...from), q = P(...to), e = ease(u);
+  return [lerp(p[0], q[0], e), lerp(p[1], q[1], e) - Math.sin(Math.PI*e)*30];
+}
+
+/* ---------- drawing ---------- */
+function block(px, py, col, alpha=1, s=LAY.cell){
+  const r = s*.12, pad = Math.max(.5, s*.04);
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.beginPath(); ctx.roundRect(px+pad+1, py+pad+1, s-2*pad-2, s-2*pad-2, r);
+  ctx.fillStyle = col + '40'; ctx.fill();
+  ctx.shadowColor = col; ctx.shadowBlur = s*.45; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, s*.1); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.fillRect(px+s*.42, py+s*.42, s*.16, s*.16);
+  ctx.restore();
+}
+function board(z, w, on, alpha=1){
+  const [bx, by] = LAY.org(z, w), c = LAY.cell, bw = X*c, bh = Y*c;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = '#0A0618'; ctx.beginPath(); ctx.roundRect(bx-3, by-3, bw+6, bh+6, 10); ctx.fill();
+  ctx.fillStyle = '#150C2E';
+  for(let y=0; y<Y; y++) for(let x=0; x<X; x++) if((x+y)%2 === 0) ctx.fillRect(bx+x*c, by+y*c, c, c);
+  const col = on ? '#FF2BD6' : '#19F0FF';
+  ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = on ? 18 : 8; ctx.lineWidth = on ? 3.5 : 2;
+  ctx.beginPath(); ctx.roundRect(bx-3, by-3, bw+6, bh+6, 10); ctx.stroke();
+  ctx.restore();
+}
+function label(text, x, y, size=22, col='#19F0FF', align='center'){
+  ctx.save(); ctx.font = `700 ${size}px Fredoka, sans-serif`; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.fillText(text, x, y); ctx.restore();
+}
+function arrow(x0, y0, x1, y1, col='#19F0FF'){
+  ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 3; ctx.shadowColor = col; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  const a = Math.atan2(y1-y0, x1-x0); ctx.beginPath(); ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 - 12*Math.cos(a-.45), y1 - 12*Math.sin(a-.45)); ctx.lineTo(x1 - 12*Math.cos(a+.45), y1 - 12*Math.sin(a+.45)); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function link(a, b, alpha){                                // dashed tie between two parts of one piece
+  const h = LAY.cell/2;
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(a[0]+h, a[1]+h); ctx.lineTo(b[0]+h, b[1]+h); ctx.stroke(); ctx.restore();
+}
+function toast(text, x, y, u){                             // u: 0..1 life
+  if(u <= 0 || u >= 1) return;
+  const s = Math.min(1, u*8)*Math.min(1, (1-u)*6);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-.06); ctx.scale(s, s);
+  ctx.font = '700 34px Fredoka, sans-serif'; const w = ctx.measureText(text).width + 44;
+  ctx.fillStyle = '#FF2BD6'; ctx.shadowColor = '#FF2BD6'; ctx.shadowBlur = 24; ctx.beginPath(); ctx.roundRect(-w/2, -30, w, 60, 20); ctx.fill();
+  ctx.shadowBlur = 0; ctx.fillStyle = '#05030F'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 0, 2); ctx.restore();
+}
+function key(text, x, y, on){
+  ctx.save(); ctx.font = '700 22px Fredoka, sans-serif'; const w = Math.max(54, ctx.measureText(text).width + 28);
+  const col = on ? '#FF2BD6' : '#19F0FF';
+  ctx.fillStyle = on ? '#FF2BD633' : '#1B0B3A'; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = on ? 18 : 8; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x - w/2, y - 22, w, 44, 12); ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y+1); ctx.restore();
+}
+function wrap(text, x, y, maxW, lh, font, col){
+  ctx.save(); ctx.font = font; ctx.fillStyle = col; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  for(const para of text.split('\n')){
+    let line = '';
+    for(const word of para.split(' ')){
+      const t = line ? line + ' ' + word : word;
+      if(ctx.measureText(t).width > maxW && line){ ctx.fillText(line, x, y); y += lh; line = word; } else line = t;
+    }
+    ctx.fillText(line, x, y); y += lh*1.45;
+  }
+  ctx.restore(); return y;
+}
+function panel(n, title, body){
+  const x = 800;
+  if(n) label(`${n} / 7`, x, 96, 20, '#FFE94A', 'left');
+  ctx.save(); ctx.font = '700 46px Fredoka, sans-serif'; ctx.fillStyle = '#FF2BD6'; ctx.shadowColor = '#FF2BD6'; ctx.shadowBlur = 14;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(title, x, 122); ctx.restore();
+  return wrap(body, x, 200, 430, 38, '800 27px Nunito, sans-serif', '#D9F9FF');
+}
+function background(T){
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#05030F'); g.addColorStop(.6, '#120A2E'); g.addColorStop(1, '#1D0B3A');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const r = ctx.createRadialGradient(W/2, H*1.15, 0, W/2, H*1.15, W*.6); r.addColorStop(0, '#FF2BD633'); r.addColorStop(1, '#FF2BD600');
+  ctx.fillStyle = r; ctx.fillRect(0, 0, W, H);
+}
+function scanlines(){ ctx.fillStyle = '#00000026'; for(let y=2; y<H; y+=3) ctx.fillRect(0, y, W, 1); }
+const filler = (cells, z=0, w=0, a=1) => { for(const [x, y] of cells) block(...P(x, y, z, w), COL.F, a); };
+function fourBoards(active, bottomAlpha=1){
+  for(let w=0; w<2; w++) for(let z=0; z<2; z++) board(z, w, active.has(z+','+w), w ? bottomAlpha : 1);
+  label('Z  →', 215 + X*24 + 40, 52, 24);
+  if(bottomAlpha > 0){ ctx.save(); ctx.globalAlpha *= bottomAlpha; ctx.translate(176, 82 + Y*24 + 22); ctx.rotate(Math.PI/2); label('W  →', 0, 0, 24); ctx.restore(); }
+}
+
+/* ---------- scenes ---------- */
+const SCENES = [
+{ dur:4.5, draw(t){
+    LAY = FOUR; ctx.save(); ctx.globalAlpha = .28; ctx.translate(310, 0); fourBoards(new Set()); ctx.restore();
+    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 92px Fredoka, sans-serif'; ctx.shadowBlur = 30;
+    const s = .92 + .08*seg(t, 0, .9);
+    ctx.translate(W/2, 300); ctx.scale(s, s);
+    const wa = ctx.measureText('HYPER STACK ').width, wb = ctx.measureText('4D').width, x0 = -(wa + wb)/2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#19F0FF'; ctx.shadowColor = '#19F0FF'; ctx.fillText('HYPER STACK', x0, 0);
+    ctx.fillStyle = '#FF2BD6'; ctx.shadowColor = '#FF2BD6'; ctx.fillText('4D', x0 + wa, 0); ctx.restore();
+    ctx.globalAlpha *= seg(t, .7, 1.5); label('How the four dimensions work', W/2, 405, 38, '#D9F9FF');
+}},
+{ dur:9.5, draw(t){                                         // 1. one ordinary board
+    LAY = ONE; board(0, 0, true);
+    arrow(270, 106, 270 + X*44, 106); label('X', 270 + X*22, 84, 26);
+    arrow(244, 130, 244, 130 + Y*44); label('Y', 222, 130 + Y*22, 26);
+    const cleared = t >= 6.6, flash = t >= 6.0 && t < 6.6;
+    if(!cleared){ for(let x=1; x<5; x++) block(...P(x, 10), flash ? '#ffffff' : COL.F); }
+    // the L piece: falls, slides left, lands, completes the row
+    const bx = lerp(1, 0, seg(t, 2.6, 3.1));
+    const by = t < 2.4 ? lerp(0, 3, t/2.4) : t < 3.1 ? 3 : lerp(3, 9, Math.min(1, (t - 3.1)/2.3));
+    const drop = seg(t, 6.6, 7.2);
+    for(const [dx, dy] of [[0,0],[1,0],[2,0]]) block(...P(bx+dx, by+dy+drop), flash && false ? '#fff' : COL.L);
+    if(!cleared) block(...P(bx, by+1), flash ? '#ffffff' : COL.L);
+    toast('Row cleared!', 380, 330, (t - 6.2)/2.2);
+    panel(1, 'One board', 'Start with something familiar. One board has a width, X, and a height, Y.\nPieces fall. Fill a row and it clears.');
+}},
+{ dur:9.5, draw(t){                                         // 2. Z
+    LAY = FOUR; const a2 = seg(t, .2, 1.4);
+    const where = t < 4.6 ? (seg(t, 3.2, 4.2)) : 1 - seg(t, 6.2, 7.2);
+    board(0, 0, where < .5); board(1, 0, where >= .5, a2);
+    ctx.save(); ctx.globalAlpha *= a2; label('Z  →', 215 + X*24 + 40, 52, 24); arrow(215 + X*24 + 12, 82 + 5*24, 215 + X*24 + 68, 82 + 5*24, '#FFE94A'); ctx.restore();
+    const y = lerp(2, 6, t/9.5);
+    for(const [dx, dy] of [[0,0],[1,0],[0,1],[1,1]]) block(...hop(2+dx, y+dy, [0,0], [1,0], where), COL.O);
+    panel(2, 'A third direction: Z', 'Put a second board beside the first.\nStepping from one board to the other is a move in a third direction, Z. It is only two boards deep.');
+}},
+{ dur:10, draw(t){                                          // 3. W
+    LAY = FOUR; const a = seg(t, .2, 1.5);
+    const stops = [[0,0],[1,0],[1,1],[0,1]], times = [[2.4,3.2],[4.6,5.4],[6.8,7.6]];
+    let i = 0, u = 0; for(let k=0; k<3; k++){ if(t >= times[k][1]){ i = k+1; u = 0; } else if(t >= times[k][0]){ i = k; u = (t - times[k][0])/(times[k][1] - times[k][0]); break; } }
+    const cur = u > .5 ? stops[Math.min(3, i+1)] : stops[i];
+    fourBoards(new Set([cur.join()]), a);
+    for(const [dx, dy] of [[0,0],[1,0],[0,1],[1,1]]) block(...hop(2+dx, 4+dy, stops[i], stops[Math.min(3, i+1)], u), COL.O);
+    panel(3, 'A fourth: W', 'Now add a second row of boards. Up and down between rows is the fourth direction, W.\nFour boards, but one well: 5 × 11 × 2 × 2. A piece can hop to any of them.');
+}},
+{ dur:10.5, draw(t){                                        // 4. Z-spin
+    LAY = FOUR; const u = seg(t, 2.6, 4.0), fall = lerp(0, 6, seg(t, 5.4, 8.2));
+    fourBoards(new Set(u > .3 ? ['0,0','1,0'] : ['0,0']));
+    for(const x of [1,2,3]) block(...P(x, 4+fall, 0, 0), COL.T);
+    const nub = travel([2, 5+fall, 0, 0], [2, 4+fall, 1, 0], u);
+    if(u >= 1) link(P(2, 4+fall, 0, 0), nub, .7);
+    block(nub[0], nub[1], COL.T);
+    key('Z-spin', 850, 470, t > 2.2 && t < 3.2);
+    panel(4, 'Z-spin', 'A spin tips part of a piece through Z.\nNow one piece sits in two boards at once, and both parts fall together.');
+}},
+{ dur:11, draw(t){                                          // 5. W-spin and twist
+    LAY = FOUR; const u = seg(t, 1.6, 3.0), v = seg(t, 5.6, 7.0);
+    fourBoards(new Set(v > .5 ? ['0,0','1,0'] : u > .3 ? ['0,0','0,1'] : ['0,0']));
+    for(const x of [1,2,3]) block(...P(x, 4, 0, 0), COL.T);
+    const nub = v > 0 ? travel([2, 4, 0, 1], [2, 4, 1, 0], v) : travel([2, 5, 0, 0], [2, 4, 0, 1], u);
+    if((u >= 1 && v <= 0) || v >= 1) link(P(2, 4, 0, 0), nub, .7);
+    block(nub[0], nub[1], COL.T);
+    key('W-spin', 850, 470, t > 1.2 && t < 2.2); key('Twist', 975, 470, t > 5.2 && t < 6.2);
+    panel(5, 'W-spin and twist', 'W-spin does the same through W, into the board below.\nTwist swaps a piece’s Z for its W: the part that was below moves beside.');
+}},
+{ dur:9, draw(t){                                           // 6. a line clear
+    LAY = FOUR; const u = seg(t, 1.2, 2.2), fall = t < 2.6 ? 0 : Math.min(1, (t - 2.6)/2.6)*8;
+    const flash = t >= 5.5 && t < 6.1, cleared = t >= 6.1, drop = seg(t, 6.1, 6.7);
+    fourBoards(new Set([u > .5 ? '1,0' : '0,0']));
+    if(!cleared) for(const x of [0,1,2]) block(...P(x, 10, 1, 0), flash ? '#ffffff' : COL.F);
+    for(const dx of [0,1]) block(...hop(3+dx, 1+fall+drop, [0,0], [1,0], u), COL.O);
+    if(!cleared) for(const dx of [0,1]) block(...hop(3+dx, 2+fall, [0,0], [1,0], u), flash ? '#ffffff' : COL.O);
+    toast('Line!', 215 + X*24 + 80 + 60, 250, (t - 5.7)/2.2);
+    panel(6, 'Clearing a row', 'Fill a row in any one board and it clears, in that board only.\nSo you are really juggling four stacks that share their pieces.');
+}},
+{ dur:12, draw(t){                                          // 7. hyper clear
+    LAY = FOUR; const u = seg(t, 1.3, 2.5), v = seg(t, 3.9, 5.1), fall = lerp(0, 8, seg(t, 6.0, 8.4));
+    const flash = t >= 8.7 && t < 9.3, cleared = t >= 9.3;
+    const act = v > .3 ? ['0,0','1,0','0,1','1,1'] : u > .3 ? ['0,0','1,0'] : ['0,0'];
+    fourBoards(new Set(act));
+    if(!cleared) for(let w=0; w<2; w++) for(let z=0; z<2; z++) for(const x of [0,1,3,4]) block(...P(x, 10, z, w), flash ? '#ffffff' : COL.F);
+    if(!cleared){
+      const c = flash ? '#ffffff' : COL.O, y = 2 + fall;
+      block(...P(2, y, 0, 0), c);                                             // the pivot stays put
+      block(...travel([2, 3, 0, 0], [2, y, 1, 0], u), c);                     // Z-spin: bottom row goes beside
+      const b = v > 0 ? travel([3, y, 0, 0], [2, y, 0, 1], v) : P(3, 2, 0, 0);
+      const d = v > 0 ? travel([3, y, 1, 0], [2, y, 1, 1], v) : travel([3, 3, 0, 0], [3, 2, 1, 0], u);
+      block(b[0], b[1], c); block(d[0], d[1], c);                             // W-spin: right column goes below
+    }
+    key('Z-spin', 850, 510, t > .9 && t < 1.9); key('W-spin', 985, 510, t > 3.5 && t < 4.5);
+    toast('HYPER CLEAR!', 400, 360, (t - 9.0)/2.8);
+    panel(7, 'Hyper Clear', 'Clear the same row in all four boards at once for a Hyper Clear.\nHere the square piece is spun through Z, then W, until it has one block in every board.');
+}},
+{ dur:7.5, draw(t){
+    LAY = FOUR; ctx.save(); ctx.globalAlpha *= .9; fourBoards(new Set(['0,0','1,1'])); ctx.restore();
+    const rows = [['Tap a board', 'hop there'], ['Z-spin · W-spin', 'into the extra dimensions'], ['Twist', 'swap Z for W'], ['Same row × 4', 'Hyper Clear']];
+    label('Play it', 800, 120, 46, '#FF2BD6', 'left');
+    rows.forEach((r, n) => { ctx.save(); ctx.globalAlpha *= seg(t, .3 + n*.45, .9 + n*.45);
+      label(r[0], 800, 210 + n*74, 30, '#19F0FF', 'left'); label(r[1], 800, 244 + n*74, 22, '#D9F9FF', 'left'); ctx.restore(); });
+    ctx.save(); ctx.globalAlpha *= seg(t, 2.4, 3.2); label('danielsiegle.com/arcade/hyper-stack', 800, 560, 25, '#FFE94A', 'left'); ctx.restore();
+}},
+];
+const TOTAL = SCENES.reduce((s, x) => s + x.dur, 0);
+window.TOTAL = TOTAL;
+window.render = T => {
+  let t = Math.max(0, Math.min(TOTAL - 1e-4, T)), n = 0;
+  while(t >= SCENES[n].dur){ t -= SCENES[n].dur; n++; }
+  const sc = SCENES[n], fade = Math.min(1, t/.45, (sc.dur - t)/.45);
+  ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.setLineDash([]);
+  background(T);
+  ctx.save(); ctx.globalAlpha = ease(fade); sc.draw(t); ctx.restore();
+  // progress bar
+  ctx.fillStyle = '#19F0FF22'; ctx.fillRect(0, H-6, W, 6); ctx.fillStyle = '#19F0FF'; ctx.fillRect(0, H-6, W*T/TOTAL, 6);
+  scanlines();
+};
+/* ---------- player ----------
+   Opened normally, this page plays the animation on a loop with pause and a scrub bar.
+   Opened with #frames it stays still so a renderer can call render(t) frame by frame. */
+const FRAMES = location.hash === '#frames';
+if(FRAMES) document.body.classList.add('frames');
+
+/* ---------- sound: small synth cues tied to moments on the timeline ---------- */
+let audio = null, muted = false;
+function tone(freq, len, delay=0, type='triangle', vol=.1, slideTo){
+  if(muted || !audio) return;
+  const t0 = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + len);
+  g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .012);
+  g.gain.exponentialRampToValueAtTime(.0008, t0 + len);
+  o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + len + .02);
+}
+const SFX = {
+  intro(){ [262, 392, 523, 784].forEach((f, i) => tone(f, .9, i*.09, 'triangle', .07)); },
+  scene(){ tone(1320, .07, 0, 'sine', .04); tone(1760, .09, .05, 'sine', .035); },
+  appear(){ tone(220, .45, 0, 'sine', .07, 660); },
+  hop(){ tone(520, .09, 0, 'triangle', .09, 780); },
+  move(){ tone(440, .05, 0, 'square', .04); },
+  spin(){ tone(330, .28, 0, 'sawtooth', .05, 990); tone(660, .2, .12, 'triangle', .07, 1320); },
+  land(){ tone(150, .16, 0, 'triangle', .14, 70); },
+  clear(){ [523, 659, 784, 1047].forEach((f, i) => tone(f, .16, i*.07, 'triangle', .09)); },
+  hyper(){ [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, .3, i*.075, 'triangle', .1)); tone(131, 1.2, 0, 'sawtooth', .05); },
+  outro(){ [392, 523, 659, 1047].forEach((f, i) => tone(f, 1.1, i*.1, 'triangle', .07)); },
+};
+// [seconds from the start, cue]. Scene starts: 0, 4.5, 14, 23.5, 33.5, 44, 55, 64, 76.
+const CUES = [
+  [0.15,'intro'],
+  [4.55,'scene'], [7.1,'move'], [9.9,'land'], [10.5,'clear'],
+  [14.05,'scene'], [14.3,'appear'], [17.2,'hop'], [20.2,'hop'],
+  [23.55,'scene'], [23.8,'appear'], [25.9,'hop'], [28.1,'hop'], [30.3,'hop'],
+  [33.55,'scene'], [36.1,'spin'], [41.7,'land'],
+  [44.05,'scene'], [45.6,'spin'], [49.6,'spin'],
+  [55.05,'scene'], [56.2,'hop'], [60.2,'land'], [60.5,'clear'],
+  [64.05,'scene'], [65.3,'spin'], [67.9,'spin'], [72.4,'land'], [72.7,'hyper'],
+  [76.3,'outro'],
+];
+function cuesBetween(a, b){ for(const [t, name] of CUES) if(t > a && t <= b) SFX[name](); }
+
+/* ---------- player ----------
+   Opened normally this waits for a tap (browsers only allow sound after one), then plays on a loop
+   with pause, a scrub bar and a mute button. Opened with #frames it stays still so a renderer can
+   call render(t) frame by frame. */
+let playing = false, clockT = 0, lastNow = 0;
+const pp = document.getElementById('pp'), seek = document.getElementById('seek'), clockEl = document.getElementById('clock');
+const startBtn = document.getElementById('startBtn'), muteBtn = document.getElementById('mute');
+const mmss = s => Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2, '0');
+function show(){ render(clockT); seek.value = Math.round(clockT/TOTAL*1000); clockEl.textContent = mmss(clockT) + ' / ' + mmss(TOTAL); }
+function wake(){ try{ audio = audio || new (window.AudioContext||window.webkitAudioContext)(); if(audio.state === 'suspended') audio.resume(); }catch(e){} }
+function setPlaying(on){ playing = on; pp.textContent = on ? 'Pause' : 'Play'; lastNow = 0; if(on){ wake(); startBtn.classList.add('gone'); } }
+const toggle = () => setPlaying(!playing);
+pp.textContent = 'Play';
+pp.addEventListener('click', toggle); cv.addEventListener('click', toggle); startBtn.addEventListener('click', () => setPlaying(true));
+muteBtn.addEventListener('click', () => { muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊'; });
+seek.addEventListener('input', () => { clockT = seek.value/1000*TOTAL; show(); });       // scrubbing is silent
+addEventListener('keydown', e => {
+  if(e.key === ' '){ e.preventDefault(); toggle(); }
+  if(e.key === 'ArrowRight'){ clockT = Math.min(TOTAL - .01, clockT + 5); show(); }
+  if(e.key === 'ArrowLeft'){ clockT = Math.max(0, clockT - 5); show(); }
+  if(e.key.toLowerCase() === 'm') muteBtn.click();
+});
+function tick(now){
+  if(playing){
+    const before = clockT;
+    if(lastNow) clockT += Math.min(.1, (now - lastNow)/1000); lastNow = now;
+    if(clockT >= TOTAL){ cuesBetween(before, TOTAL); clockT = 0; cuesBetween(-1, 0); }
+    else cuesBetween(before, clockT);
+    show();
+  }
+  requestAnimationFrame(tick);
+}
+function begin(){ if(window.READY) return; window.READY = true; clockT = FRAMES ? 0 : 2; show(); clockT = 0; seek.value = 0; clockEl.textContent = '0:00 / ' + mmss(TOTAL);   /* the title as a poster frame */ if(!FRAMES) requestAnimationFrame(tick); }
+// wait for the web fonts, but start anyway after 2.5 s so it still plays offline
+document.fonts.ready.then(() => Promise.all([document.fonts.load('700 30px Fredoka'), document.fonts.load('800 27px Nunito')])).then(begin, begin);
+setTimeout(begin, 2500);
+</script></body></html>
