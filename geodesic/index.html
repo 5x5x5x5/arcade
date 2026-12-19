@@ -97,6 +97,7 @@
     <div class="badge gold" id="score">0</div>
     <div class="badge" id="lives">▲▲▲</div>
     <div class="badge" id="wave">Wave 1</div>
+    <button class="btn" id="viewBtn" aria-label="Change map projection">🗺 Flat map</button>
     <button class="btn" id="menuBtn" aria-label="Worlds and help">?</button>
     <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
   </div>
@@ -109,7 +110,7 @@
   <div><button data-k="left" aria-label="Turn left">⟲</button><button data-k="right" aria-label="Turn right">⟳</button></div>
   <div><button data-k="thrust" aria-label="Thrust">🔥<small>thrust</small></button><button data-k="fire" class="fire" aria-label="Fire">✦<small>fire</small></button></div>
 </div>
-<div class="hint">← → turn · ↑ thrust · Space fire · P pause</div>
+<div class="hint">← → turn · ↑ thrust · Space fire · V map · P pause</div>
 <div id="overlay"><div class="card" id="card"></div></div>
 
 <script>
@@ -198,7 +199,7 @@ function start(world){
   stars = Array.from({length:90}, () => fromFrame(ref, rnd(0, 6.283), K > 0 ? Math.acos(rnd(-1,1)) : Math.acosh(1 + Math.random()*(Math.cosh(ARENA + .6) - 1))).p);
   score = 0; lives = LIVES; wave = 1; clock = 0; fireCd = 0; safe = 2; waveAt = 0; toldLap = false;
   over = false; paused = false; running = true;
-  spawnWave(); hud();
+  spawnWave(); hud(); syncView();
   $('overlay').classList.add('hidden');
   ping(523,.08); ping(784,.1,.08);
 }
@@ -311,6 +312,7 @@ const KEYMAP = {arrowleft:'left', a:'left', arrowright:'right', d:'right', arrow
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if(k === 'p' || k === 'escape'){ togglePause(); return; }
+  if(k === 'v'){ nextView(); return; }
   if(KEYMAP[k]){ e.preventDefault(); keys[KEYMAP[k]] = 1; }
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); if(KEYMAP[k]) keys[KEYMAP[k]] = 0; });
@@ -360,6 +362,13 @@ function togglePause(){
   if(paused) showMenu('Paused', 'Resume, or start over in either universe.');
   else { $('overlay').classList.add('hidden'); last = performance.now(); }
 }
+function syncView(){ $('viewBtn').textContent = '🗺 ' + VIEWS[K > 0 ? 's' : 'h'][VW()]; }
+function nextView(){
+  const k = K > 0 ? 's' : 'h'; viewOf[k] = (VW() + 1) % 3;
+  try{ localStorage.setItem('geodesicView', JSON.stringify(viewOf)); }catch(e){}
+  syncView(); if(running && !paused) toast(VIEWS[k][VW()]);
+}
+$('viewBtn').addEventListener('click', () => { nextView(); $('viewBtn').blur(); });
 $('menuBtn').addEventListener('click', () => { if(running && !over){ if(!paused) togglePause(); } else showMenu('Geodesic', 'Rocks and a ship, in curved space.'); });
 function gameOver(){
   over = true; running = false;
@@ -381,26 +390,49 @@ function resize(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
 }
 addEventListener('resize', resize);
-// World -> view disc of radius 1.
-//  Hyperbolic: the Poincaré disc, (x,y)/(1+z). The rim is infinitely far away.
-//  Sphere: azimuthal equidistant, radius = distance/π. The rim is the single point opposite the ship.
+/* World -> view disc of radius 1. Each world has three maps; none of them changes the game,
+   only how the same curved space is flattened onto the screen.
+   Sphere:  0 equidistant   radius = distance/π. The whole sphere; the rim is the point opposite the ship.
+            1 stereographic (x,y)/(1+z). Keeps shapes and angles true; the far side runs off the screen.
+            2 glass globe   (x,y). Looking straight down on the sphere; the far half shows through, dimmed.
+   Saddle:  0 Poincaré disc (x,y)/(1+z). Keeps angles true; the rim is infinitely far away.
+            1 Klein disc    (x,y)/z. Geodesics are straight lines, but angles are distorted.
+            2 equidistant   radius = distance. Distances from the ship are true; the arena fits whole. */
+const VIEWS = { s:['Flat map', 'Stereographic', 'Glass globe'], h:['Poincaré disc', 'Klein disc', 'Flat map'] };
+let viewOf = {s:0, h:0};
+try{ viewOf = Object.assign(viewOf, JSON.parse(localStorage.getItem('geodesicView') || '{}')); }catch(e){}
+const VW = () => viewOf[K > 0 ? 's' : 'h'] % 3;
+const STEREO = 2.4, EQ_H = 2*ARENA + .15;                  // stereographic zoom; and far enough that the whole arena always fits
 function proj(p){
-  if(K < 0){ const f = 1/(1 + p[2]); return [p[0]*f, p[1]*f]; }
+  const v = VW();
+  if(K < 0){
+    if(v === 0){ const f = 1/(1 + p[2]); return [p[0]*f, p[1]*f]; }
+    if(v === 1) return [p[0]/p[2], p[1]/p[2]];
+    const h = Math.hypot(p[0], p[1]); if(h < 1e-9) return [0,0];
+    const r = Math.acosh(Math.max(1, p[2]))/EQ_H; return [p[0]/h*r, p[1]/h*r];
+  }
+  if(v === 1){ const f = 1/(Math.max(1e-3, 1 + p[2])*STEREO); return [p[0]*f, p[1]*f]; }
+  if(v === 2) return [p[0], p[1]];
   const h = Math.hypot(p[0], p[1]); if(h < 1e-9) return p[2] > 0 ? [0,0] : [1,0];
   const r = Math.acos(Math.max(-1, Math.min(1, p[2])))/Math.PI;
   return [p[0]/h*r, p[1]/h*r];
 }
-const PX = () => K < 0 ? RP/2 : RP/Math.PI;                 // pixels per unit of distance at the centre
+// pixels per unit of distance at the centre of each map (sets the ship's drawn size)
+const PX = () => { const v = VW(); return K < 0 ? [RP/2, RP, RP/EQ_H][v] : [RP/Math.PI, RP/(2*STEREO), RP][v]; };
+const far = p => K > 0 && VW() === 2 && p[2] < 0;            // on the globe: is this on the hidden half?
 function path(pts, closed){
-  // on the sphere a shape near the far point wraps round the rim: break the line there instead of smearing it
-  ctx.beginPath(); let prev = null, first = null;
-  const n = pts.length + (closed ? 1 : 0);
+  // Break the line wherever it would smear: round the rim on the flat sphere map, or between the
+  // near and far halves of the glass globe (the far half is drawn dimmed).
+  const base = ctx.globalAlpha, n = pts.length + (closed ? 1 : 0);
+  let prev = null, side = null;
+  ctx.beginPath();
   for(let i=0; i<n; i++){
-    const q = proj(pts[i % pts.length]), x = VS/2 + q[0]*RP, y = VS/2 - q[1]*RP;
+    const pt = pts[i % pts.length], q = proj(pt), x = VS/2 + q[0]*RP, y = VS/2 - q[1]*RP, f = far(pt);
+    if(side !== null && f !== side){ ctx.globalAlpha = base*(side ? .3 : 1); ctx.stroke(); ctx.beginPath(); prev = null; }
     if(!prev || Math.hypot(x - prev[0], y - prev[1]) > RP*.55) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    prev = [x, y];
+    prev = [x, y]; side = f;
   }
-  ctx.stroke();
+  ctx.globalAlpha = base*(side ? .3 : 1); ctx.stroke(); ctx.globalAlpha = base;
 }
 function ring(f, d, n){ const pts = []; for(let i=0; i<n; i++) pts.push(fromFrame(f, i/n*6.2832, d).p); return pts; }
 function draw(){
@@ -416,7 +448,7 @@ function draw(){
     if(K < 0){ ctx.lineWidth = 2.5; ctx.strokeStyle = '#FF2BD6'; ctx.shadowColor = '#FF2BD6'; ctx.shadowBlur = 10; path(ring(ref, ARENA, 520), true); ctx.shadowBlur = 0; }
     // --- stars
     ctx.fillStyle = '#ffffff';
-    for(const s of stars){ const q = proj(s); ctx.globalAlpha = .55; ctx.fillRect(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 1.3, 1.3); }
+    for(const s of stars){ const q = proj(s); ctx.globalAlpha = far(s) ? .2 : .55; ctx.fillRect(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 1.3, 1.3); }
     ctx.globalAlpha = 1;
     // --- rocks: true geodesic outlines, so they bend and stretch with the geometry
     ctx.lineWidth = 2; ctx.strokeStyle = '#D9F9FF'; ctx.shadowColor = '#19F0FF'; ctx.shadowBlur = 8;
@@ -431,9 +463,10 @@ function draw(){
     }
     // --- bullets and sparks
     ctx.shadowColor = '#FFE94A'; ctx.fillStyle = '#FFE94A';
-    for(const b of bullets){ const q = proj(b.p); ctx.beginPath(); ctx.arc(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 2.6, 0, 6.2832); ctx.fill(); }
+    for(const b of bullets){ const q = proj(b.p); ctx.globalAlpha = far(b.p) ? .35 : 1; ctx.beginPath(); ctx.arc(VS/2 + q[0]*RP, VS/2 - q[1]*RP, 2.6, 0, 6.2832); ctx.fill(); }
     ctx.shadowColor = '#FF2BD6'; ctx.fillStyle = '#FF9DEC';
-    for(const s of sparks){ const q = proj(s.p); ctx.globalAlpha = Math.min(1, s.life*2.5); ctx.fillRect(VS/2 + q[0]*RP - 1, VS/2 - q[1]*RP - 1, 2.2, 2.2); }
+    ctx.globalAlpha = 1;
+    for(const s of sparks){ const q = proj(s.p); ctx.globalAlpha = Math.min(1, s.life*2.5)*(far(s.p) ? .35 : 1); ctx.fillRect(VS/2 + q[0]*RP - 1, VS/2 - q[1]*RP - 1, 2.2, 2.2); }
     ctx.globalAlpha = 1;
     // --- ship, always at the centre
     if(!over && (safe <= 0 || Math.floor(clock*10) % 2)){

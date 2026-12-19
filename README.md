@@ -154,7 +154,16 @@ or the hyperboloid; the ship stays at the origin and everything else is moved by
 isometries (rotations, or Lorentz boosts), then steps along its own geodesic. Rock
 outlines are true geodesic shapes, which is why they bend with the geometry.
 
-Controls: `←` `→` turn, `↑` thrust, Space fire, `P` pause; a touch pad on phones.
+Each world can be drawn three ways; the 🗺 button (or `V`) cycles them and the choice
+is remembered. The game is identical in all of them, only the flattening changes.
+
+- Sphere: **flat map** (equidistant, the whole sphere), **stereographic** (shapes and
+  angles true, the far side off-screen) and **glass globe** (orthographic, with the
+  far half showing through dimmed).
+- Saddle: **Poincaré disc** (angles true), **Klein disc** (geodesics are straight
+  lines) and **flat map** (equidistant: distances from the ship are true).
+
+Controls: `←` `→` turn, `↑` thrust, Space fire, `V` map, `P` pause; a touch pad on phones.
 Knobs at the top of the `<script>`: `ARENA`, ship handling (`SHIP_ACC`, `SHIP_MAX`,
 `TURN`), `BULLET_V`, and the rock tables `ROCK_R`, `ROCK_V`, `ROCK_PTS`.
 
