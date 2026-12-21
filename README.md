@@ -189,6 +189,29 @@ something by setting its weights by hand, with no training at all.
 Levels are data in the `LEVELS` array: network shape, activation, test cases, a target
 function, and one reference answer. Pars live in the `PAR` table beside it.
 
+## Weightsmith II (`weightsmith-2/`)
+
+The sequel: still no training, but the networks have hundreds of neurons, so the
+puzzles are about **weight sharing**, where a few hand-set numbers are reused everywhere.
+
+- **Convolution** (levels 1–7). One 3×3 kernel runs at every pixel of a 16×16 image:
+  copy, shift, edge detection, centre-surround, dilation and erosion. Level 7 is one
+  step of Conway's Game of Life from two kernels and an output neuron (23 weights,
+  5,120 connections), with a Run button that feeds the network its own output beside
+  the real rule.
+- **Recurrent** (8–12). One cell reused at every time step: echo, a latch, a counter
+  (the latch's weights on a ReLU), a two-in-a-row detector, and running parity.
+- **Attention** (13–15). A position table and a content table score every pair of
+  tokens, and each token reads the winner: look left, fetch the triangle from
+  wherever it is, and "nearest square on the left", which needs both tables added.
+
+Each level shows live tests (images with wrong pixels marked, unrolled timelines, or
+attention arcs) and has a hint, then a full answer. The header shows how large a
+network the handful of weights defines. Keys are the same as Weightsmith.
+
+Levels are data in `LEVELS`; each names its architecture (`cnn`, `rnn`, `att`), a
+target function, and one reference answer.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the

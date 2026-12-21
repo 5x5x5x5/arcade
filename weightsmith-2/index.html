@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Weightsmith II</title>
+<meta name="description" content="Program big neural networks by hand: convolutions, recurrent cells and attention.">
+<meta name="theme-color" content="#05030F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Weightsmith II">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%A0%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#19F0FF; --hot:#FF2BD6; --bg:#0D0720; --gold:#FFE94A; --ok:#39FF88; --text:#D9F9FF; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html{ background:#05030F; }
+  body{
+    font-family:'Nunito',sans-serif; color:var(--ink); min-height:100vh;
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD62b 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A) fixed;
+    display:flex; flex-direction:column; align-items:center;
+    user-select:none; -webkit-user-select:none;
+    padding:env(safe-area-inset-top) 8px 28px;
+  }
+  header{ text-align:center; padding:8px 0 0; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+    font-size:clamp(1.05rem, 4.8vw, 1.7rem); text-shadow:0 0 10px var(--ink), 0 0 22px #19F0FF88;
+  }
+  h1 .d{ color:var(--hot); text-shadow:0 0 10px var(--hot), 0 0 22px #FF2BD688; }
+  .hud{ display:flex; align-items:center; gap:6px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .badge, .btn{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); border-radius:12px;
+    padding:4px 10px; box-shadow:0 0 10px #19F0FF66, inset 0 0 8px #19F0FF22;
+  }
+  .badge.gold{ color:var(--gold); border-color:var(--gold); box-shadow:0 0 10px #FFE94A66; }
+  .btn{ cursor:pointer; text-decoration:none; }
+  .btn:active{ transform:translateY(2px); background:#19F0FF33; }
+  .btn:focus-visible{ outline:3px solid var(--hot); outline-offset:2px; }
+  .btn.on{ background:var(--gold); color:#05030F; border-color:var(--gold); }
+  .home{ position:fixed; left:10px; top:calc(8px + env(safe-area-inset-top)); z-index:6; }
+  main{ width:min(100%, 1000px); display:grid; grid-template-columns:1fr; gap:8px; margin-top:8px; }
+  @media (min-width:880px){ main{ grid-template-columns:1fr 1.15fr; align-items:start; } #lesson{ grid-column:1 / -1; } }
+  .panel{ background:#0A061899; border:1px solid #19F0FF55; border-radius:14px; padding:8px; min-width:0; }
+  h3{ font-family:'Fredoka',sans-serif; font-size:.95rem; font-weight:600; color:var(--gold); text-align:center; margin-bottom:4px; }
+  /* ---- parameter chips ---- */
+  #params{ display:flex; flex-wrap:wrap; gap:10px 14px; justify-content:center; }
+  .group{ text-align:center; }
+  .group .gname{ font-family:'Fredoka',sans-serif; font-size:.74rem; font-weight:600; color:var(--text); opacity:.8; margin-bottom:3px; }
+  .chips{ display:grid; gap:4px; justify-content:center; }
+  .chip{
+    min-width:42px; height:32px; padding:0 4px; border-radius:9px; cursor:pointer;
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.88rem; line-height:1;
+    background:#12082A; color:#8a8fb8; border:2px solid #5a5f8a;
+  }
+  .chip small{ display:block; font-size:.54rem; opacity:.8; margin-bottom:1px; font-weight:500; }
+  .chip.pos{ color:#fff; border-color:var(--ink); } .chip.neg{ color:#fff; border-color:var(--hot); }
+  .chip.sel{ background:var(--gold); color:#05030F; border-color:var(--gold); }
+  .chip.centre{ box-shadow:0 0 0 2px #ffffff55; }
+  .rowhead{ font-family:'Fredoka',sans-serif; font-size:.7rem; color:var(--text); opacity:.8; display:flex; align-items:center; justify-content:center; min-width:30px; }
+  #tuner{ display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap; justify-content:center; }
+  #tuner .what{ font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem; color:var(--gold); flex-basis:100%; text-align:center; min-height:1.2em; }
+  #tuner input[type=range]{ flex:1; min-width:150px; accent-color:var(--hot); height:28px; }
+  #tuner .val{ font-family:'Fredoka',sans-serif; font-weight:700; font-size:1.3rem; color:#fff; min-width:58px; text-align:center; text-shadow:0 0 8px #ffffff66; }
+  #tuner .btn{ min-width:40px; font-size:1.1rem; }
+  .tools{ display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap; }
+  /* ---- test views ---- */
+  #view{ overflow-x:auto; }
+  #view canvas{ display:block; margin:0 auto; max-width:100%; height:auto; }
+  .tabs{ display:flex; gap:6px; justify-content:center; margin:4px 0 6px; flex-wrap:wrap; }
+  .tabs .btn{ font-size:.8rem; padding:2px 9px; }
+  table.seq{ border-collapse:separate; border-spacing:2px; margin:0 auto 8px; font-family:'Fredoka',sans-serif; font-weight:600; font-size:.82rem; }
+  table.seq th{ color:var(--text); opacity:.75; font-size:.7rem; text-align:right; padding-right:5px; font-weight:500; white-space:nowrap; }
+  table.seq td{ width:25px; height:23px; text-align:center; border-radius:5px; background:#12082A; color:#8a8fb8; }
+  table.seq td.on{ background:#19F0FF33; color:#fff; }
+  table.seq td.hid{ background:#1B0B3A; color:#C9B8FF; }
+  table.seq td.ok{ background:#39FF8826; color:var(--ok); } table.seq td.bad{ background:#FF2BD633; color:#FF9DEC; box-shadow:inset 0 0 0 2px var(--hot); }
+  table.seq td.want{ background:none; color:var(--gold); }
+  .note{ font-family:'Fredoka',sans-serif; font-size:.74rem; color:var(--text); opacity:.72; text-align:center; margin-top:3px; }
+  #status{ font-family:'Fredoka',sans-serif; font-weight:600; text-align:center; margin-top:6px; font-size:.95rem; color:var(--text); }
+  #status b{ color:var(--gold); font-weight:600; }
+  #lesson{ padding:9px 12px; text-align:center; font-weight:800; font-size:.88rem; line-height:1.4; color:var(--text);
+    border:1px dashed #19F0FF66; border-radius:12px; background:#0D072088; }
+  #lesson b{ color:var(--gold); }
+  #lesson .hintline{ display:block; margin-top:6px; color:#FF9DEC; }
+  #toast{
+    position:fixed; left:50%; top:64px; transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:clamp(1.1rem, 5.4vw, 1.7rem);
+    color:#05030F; background:var(--hot); padding:8px 20px; border-radius:18px;
+    box-shadow:0 0 18px var(--hot); pointer-events:none; white-space:nowrap; z-index:9;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-3deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#05030Fd9; z-index:8; padding:14px; }
+  #overlay.hidden{ display:none; }
+  .card{ background:var(--bg); border:2px solid var(--ink); border-radius:18px; padding:16px 18px;
+    box-shadow:0 0 18px #19F0FF88; text-align:center; max-width:470px; max-height:92vh; overflow:auto; }
+  .card .big{ font-size:2.1rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; font-size:1.35rem; margin-top:2px; text-shadow:0 0 10px #19F0FF88; }
+  .card p{ font-weight:800; margin-top:6px; font-size:.92rem; line-height:1.38; color:var(--text); }
+  .card p b{ color:var(--gold); }
+  .card .go{ margin-top:12px; font-size:1.1rem; padding:6px 18px; background:var(--hot); color:#05030F; border-color:var(--hot); box-shadow:0 0 14px var(--hot); }
+  .card .row{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .card .row .btn:not(.go){ margin-top:12px; }
+  .lvgrid{ display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-top:12px; }
+  .lv{ font-family:'Fredoka',sans-serif; font-weight:600; font-size:1rem; padding:8px 2px 6px; border-radius:12px; cursor:pointer;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); box-shadow:0 0 8px #19F0FF55; }
+  .lv.rnn{ border-color:var(--hot); color:var(--hot); box-shadow:0 0 8px #FF2BD655; }
+  .lv.att{ border-color:var(--ok); color:var(--ok); box-shadow:0 0 8px #39FF8855; }
+  .lv small{ display:block; font-size:.66rem; color:var(--gold); min-height:1em; }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Weightsmith <span class="d">II</span></h1>
+  <div class="hud">
+    <div class="badge" id="lvName">1</div>
+    <div class="badge gold" id="scale">9 weights</div>
+    <button class="btn" id="levelsBtn">Levels</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+
+<main>
+  <div class="panel">
+    <h3 id="archName"></h3>
+    <div id="params"></div>
+    <div id="tuner">
+      <div class="what" id="what"></div>
+      <button class="btn" id="minus" aria-label="Decrease">−</button>
+      <input type="range" id="slider" min="-4" max="4" step="0.5" value="0" aria-label="Value of the selected weight">
+      <button class="btn" id="plus" aria-label="Increase">+</button>
+      <div class="val" id="val">0</div>
+    </div>
+    <div class="tools">
+      <button class="btn" id="hintBtn">💡 Hint</button>
+      <button class="btn" id="zero">⟲ Clear</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h3 id="goal"></h3>
+    <div id="view"></div>
+    <div id="status"></div>
+  </div>
+  <div id="lesson"></div>
+</main>
+
+<div id="toast" role="status"></div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* =====================================================================================
+   Weightsmith II: the same idea as Weightsmith (set weights by hand, train nothing), but the
+   networks are big because a few weights are SHARED across many connections.
+     cnn  one 3×3 kernel is applied at every pixel of a 16×16 image
+     rnn  one small cell is applied at every step of a sequence, feeding its state forward
+     att  one scoring table decides, for every token, which other token it reads
+   Every parameter is a number from −4 to 4 in steps of 0.5, held in the flat object P.
+   ===================================================================================== */
+const $ = id => document.getElementById(id);
+const fmt = v => (v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : Math.abs(v));
+const step = z => z > 0 ? 1 : 0;
+function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
+
+/* ---------------- images for the convolution levels ---------------- */
+const N = 16;
+const blankImg = () => Array.from({length:N}, () => new Array(N).fill(0));
+function shapesImg(){
+  const g = blankImg(), rect = (x0, y0, w, h) => { for(let y=y0; y<y0+h; y++) for(let x=x0; x<x0+w; x++) g[y][x] = 1; };
+  rect(1, 1, 6, 5); rect(10, 1, 1, 7); rect(2, 9, 9, 1); rect(12, 10, 3, 4);
+  for(const [x, y] of [[13, 2], [14, 7], [1, 13], [6, 12], [8, 5]]) g[y][x] = 1;
+  rect(4, 14, 2, 2);
+  return g;
+}
+function randImg(seed, p){ const r = rng(seed), g = blankImg(); for(let y=0; y<N; y++) for(let x=0; x<N; x++) g[y][x] = r() < p ? 1 : 0; return g; }
+function lifeImg(){
+  const g = blankImg(), put = (cells, ox, oy) => { for(const [x, y] of cells) g[oy+y][ox+x] = 1; };
+  put([[1,0],[2,1],[0,2],[1,2],[2,2]], 1, 1);            // glider
+  put([[0,0],[1,0],[2,0]], 10, 2);                       // blinker
+  put([[0,0],[1,0],[0,1],[1,1]], 12, 11);                // block
+  put([[1,0],[2,0],[0,1],[1,1],[1,2]], 4, 9);            // r-pentomino
+  return g;
+}
+// Pairs touching in each of the eight directions, plus a few loners and small clumps, so a
+// kernel that forgets one neighbour is caught.
+function pairsImg(){
+  const g = blankImg();
+  for(const [x, y] of [[1,1],[2,2], [7,1],[6,2], [11,1],[12,1], [1,6],[1,7], [5,6], [9,6],[10,7],[11,6], [14,5],
+                       [2,11],[3,11],[2,12], [7,11],[8,12],[7,13], [12,11],[13,12],[14,13], [5,14], [10,15]]) g[y][x] = 1;
+  return g;
+}
+const IMAGES = [shapesImg(), pairsImg(), randImg(7, .3), randImg(21, .62)];
+const LIFE_IMAGES = [lifeImg(), randImg(5, .35), randImg(11, .2)];
+// the nine neighbourhood cells, row by row; index 4 is the pixel itself
+const neigh = (g, y, x) => { const o = []; for(let dy=-1; dy<=1; dy++) for(let dx=-1; dx<=1; dx++){ const yy = y+dy, xx = x+dx; o.push(yy < 0 || xx < 0 || yy >= N || xx >= N ? 0 : g[yy][xx]); } return o; };
+const sum8 = n => n.reduce((s, v) => s + v, 0) - n[4];
+
+/* ---------------- sequences for the recurrent levels ---------------- */
+const BITS = ['0010011010','1101000111','0000101100','1111011010'].map(s => [...s].map(Number));
+
+/* ---------------- token rows for the attention levels ---------------- */
+// s: shape 0 ● 1 ■ 2 ▲      c: colour index
+const tok = str => str.trim().split(/\s+/).map(t => ({ s:'osa'.indexOf(t[0]), c:+t[1] }));
+const SHAPES = ['●','■','▲'], SNAME = ['circle','square','triangle'];
+const COLORS = ['#FF4D6D','#FFE94A','#39FF88','#19F0FF','#C45BFF','#FF8A1F'];
+
+/* ================= levels ================= */
+const all = v => Array(9).fill(v);
+const kern = (c, vals, b) => { const o = {}; vals.forEach((v, i) => o[`k${c}_${i}`] = v); o['b'+c] = b; return o; };
+const LEVELS = [
+  /* ---------- convolution ---------- */
+  { arch:'cnn', name:'Copy', goal:'Output the image unchanged', ch:1, f:n => n[4], sol:kern(0, [0,0,0,0,1,0,0,0,0], 0),
+    lesson:'This network has <b>256 neurons</b>, one per pixel, and you will not wire them one by one. A <b>convolution</b> gives every neuron the same nine weights: a 3×3 stencil laid over that pixel’s neighbourhood. A neuron fires when its sum is above 0. Start easy: make each neuron copy the pixel under the centre.',
+    hint:'Set the centre weight to 1 and leave the rest at 0.' },
+  { arch:'cnn', name:'Shift', goal:'Move the whole image one pixel right', ch:1, f:n => n[3], sol:kern(0, [0,0,0,1,0,0,0,0,0], 0),
+    lesson:'The stencil says <b>where each neuron looks</b>. If every pixel copies its left-hand neighbour, the picture slides right. Nine numbers, 256 neurons moved.',
+    hint:'Weight 1 on the middle-left cell only.' },
+  { arch:'cnn', name:'Right edges', goal:'Light pixels that are on with nothing to their right', ch:1, f:n => n[4] & (1 - n[5]), sol:kern(0, [0,0,0,0,1,-1,0,0,0], 0),
+    lesson:'Mix signs and the stencil becomes a <b>feature detector</b>. This is exactly what the first layer of a vision network learns by itself: little edge finders.',
+    hint:'Centre +1, right neighbour −1. The sum is above 0 only when the pixel is on and its right is off.' },
+  { arch:'cnn', name:'Loners', goal:'Light pixels that are on with all eight neighbours off', ch:1, f:n => +(n[4] === 1 && sum8(n) === 0), sol:kern(0, [-1,-1,-1,-1,1,-1,-1,-1,-1], 0),
+    lesson:'One <b>vote for</b>, eight <b>vetoes</b>. This centre-surround shape is also how cells in your retina are wired.',
+    hint:'Centre +1 and every neighbour −1.' },
+  { arch:'cnn', name:'Grow', goal:'Light a pixel if anything in its 3×3 patch is on', ch:1, f:n => +(sum8(n) + n[4] > 0), sol:kern(0, all(1), 0),
+    lesson:'All nine weights positive: every shape swells by one pixel. Image editors call this <b>dilation</b>.',
+    hint:'Every weight 1, bias 0.' },
+  { arch:'cnn', name:'Shrink', goal:'Light a pixel only if its whole 3×3 patch is on', ch:1, f:n => +(sum8(n) + n[4] === 9), sol:kern(0, all(.5), -4),
+    lesson:'Same weights as Grow, different <b>bias</b>. The bias is the threshold: how much evidence a neuron needs. Now it must be unanimous, so shapes are eaten away (<b>erosion</b>).',
+    hint:'All weights 0.5 gives a sum of 4.5 for a full patch. A bias of −4 lets only that through.' },
+  { arch:'cnn', name:'Life', goal:'One step of Conway’s Game of Life', ch:2, life:true, images:LIFE_IMAGES,
+    f:n => { const s = sum8(n); return +(s === 3 || (n[4] === 1 && s === 2)); },
+    sol:Object.assign(kern(0, [1,1,1,1,.5,1,1,1,1], -2), kern(1, [1,1,1,1,.5,1,1,1,1], -3.5), {v0:1, v1:-1, c:0}),
+    lesson:'The rule: a cell is alive next turn if it has <b>3</b> live neighbours, or is alive now with <b>2</b>. That is a band, like Exactly-one in the first game, so you need <b>two kernels</b>: one for “enough”, one for “too many”, combined by an output neuron. 512 hidden neurons, 23 numbers. Then press Run and watch your network compute.',
+    hint:'Both kernels: neighbours 1, centre 0.5. That sum is 2.5, 3 or 3.5 exactly when the cell should live. Kernel 1 bias −2 (fires at 2.5 and up), kernel 2 bias −3.5 (fires at 4 and up). Output = K1 − K2.' },
+
+  /* ---------- recurrent ---------- */
+  { arch:'rnn', name:'Echo', goal:'Output each bit as it arrives', H:1, act:'step', out:'step', seqs:BITS, f:x => x.slice(), sol:{wx0:1, v0:1},
+    lesson:'A <b>recurrent</b> network reads a sequence one step at a time, with the <b>same cell</b> at every step. Unrolled over ten steps it is a ten-layer network sharing one set of weights. First, ignore the past: pass each input straight through.',
+    hint:'Input → H1 = 1 and H1 → OUT = 1.' },
+  { arch:'rnn', name:'Latch', goal:'Output 1 once any 1 has been seen', H:1, act:'step', out:'step', seqs:BITS, f:x => { let s = 0; return x.map(v => s = s | v); }, sol:{wx0:1, a00:1, v0:1},
+    lesson:'Now the loop. A weight from the cell <b>back to itself</b> carries its value to the next step. That single number is <b>memory</b>: one bit that, once set, holds itself on.',
+    hint:'Input → H1 = 1, H1 → H1 = 1, H1 → OUT = 1.' },
+  { arch:'rnn', name:'Count', goal:'Output how many 1s have arrived so far', H:1, act:'relu', out:'lin', seqs:BITS, f:x => { let s = 0; return x.map(v => s += v); }, sol:{wx0:1, a00:1, v0:1},
+    lesson:'The cell is now a <b>ReLU</b> and the output passes its sum straight through. The same weights as Latch no longer saturate at 1: the cell <b>accumulates</b>. Same program, different neuron, different behaviour.',
+    hint:'Exactly the Latch weights: 1, 1 and 1.' },
+  { arch:'rnn', name:'Twice', goal:'Output 1 when this bit and the previous bit are both 1', H:2, act:'step', out:'step', seqs:BITS, f:x => x.map((v, i) => i > 0 ? v & x[i-1] : 0),
+    sol:{wx0:1, wx1:1, a10:1, b1:-1.5, v1:1},
+    lesson:'Two cells. Each can read the input, itself, and the other cell’s <b>previous</b> value. Let H1 simply hold the current bit, so that one step later H2 can see “the bit before”.',
+    hint:'H1 copies the input. H2 = And of the input and last step’s H1: weights 1 and 1 with bias −1.5. Output reads H2.' },
+  { arch:'rnn', name:'Parity', goal:'Output 1 while an odd number of 1s have arrived', H:2, act:'step', out:'step', seqs:BITS, f:x => { let s = 0; return x.map(v => s ^= v); },
+    sol:{wx0:1, a00:1, a01:-1, b0:-.5, wx1:1, a10:1, a11:-1, b1:-1.5, v0:1, v1:-1},
+    lesson:'The classic. The state must <b>flip</b> on every 1, which is Xor of the input with the memory, and Xor needs two neurons. Here the memory is the pair itself: think of the stored bit as <b>H1 − H2</b>.',
+    hint:'Stored bit s = H1 − H2. Make H1 = Or(input, s) with bias −0.5 and H2 = And(input, s) with bias −1.5: both read the input at 1, last H1 at 1 and last H2 at −1. Output = H1 − H2.' },
+
+  /* ---------- attention ---------- */
+  { arch:'att', name:'Look left', goal:'Each token takes the colour of the token before it',
+    rows:['o0 s1 a2 o3 s4 a5 o1 s0', 'a3 a3 o5 s2 o0 o4 s1 a2', 's5 o1 o2 a0 s3 a4 o5 s2'].map(tok), f:r => r.map((t, i) => r[Math.max(0, i-1)].c), sol:{'p-1':1},
+    lesson:'<b>Attention</b> is the heart of a transformer. Every token scores every other token and reads from the winner. You set the score table, and it is shared by all tokens. Scores can depend on <b>position</b>: how far away, and which side. Make everyone read their left-hand neighbour. (Ties go to the nearest token, itself first.)',
+    hint:'Raise the −1 position score above the others.' },
+  { arch:'att', name:'Find the triangle', goal:'Every token takes the colour of the ▲',
+    rows:['o0 s1 o3 s4 o5 a2 o1 s0', 'a3 o1 o5 s2 o0 o4 s1 s2', 's5 o1 o2 s0 s3 o4 o5 a1'].map(tok), f:r => { const c = r.find(t => t.s === 2).c; return r.map(() => c); }, sol:{q02:1, q12:1, q22:1},
+    lesson:'Scores can also depend on <b>content</b>: what the reader is, and what it is looking at. This is the trick position alone cannot do: fetch something from <b>wherever it happens to be</b>.',
+    hint:'In the content table, raise the whole ▲ column: every reader likes triangles.' },
+  { arch:'att', name:'Nearest square', goal:'Circles take the colour of the nearest ■ on their left; everything else keeps its own',
+    rows:['s1 o0 a2 o3 s4 a5 o1 o0', 'o3 s0 s5 o2 a1 a4 o1 s2', 's2 a0 o1 o4 a3 s5 a1 o0'].map(tok),
+    f:r => r.map((t, i) => { if(t.s !== 0) return t.c; for(let j=i-1; j>=0; j--) if(r[j].s === 1) return r[j].c; return t.c; }),
+    sol:{p0:2, 'p-1':1.5, 'p-2':1, 'p-3':.5, q01:2},
+    lesson:'Real attention heads <b>add</b> the two kinds of score. Content says <i>what</i> to look for; position breaks the tie towards <i>near and to the left</i>, and keeps everyone else looking at themselves. Researchers find heads like this inside trained language models.',
+    hint:'Position: 0 → 2, −1 → 1.5, −2 → 1, ≤−3 → 0.5. Content: ● reading ■ = 2. A square on the left then beats staying put; one on the right only ties, and ties go to yourself.' },
+];
+
+/* ================= parameters ================= */
+let level = 0, P = {}, list = [], sel = 0, solved = false, hintStep = 0, tab = 0, running = null;
+const OFFS = [-3,-2,-1,0,1,2,3], OFFNAME = ['≤−3','−2','−1','0','+1','+2','≥+3'];
+function buildParams(L){
+  const groups = [];
+  if(L.arch === 'cnn'){
+    for(let c=0; c<L.ch; c++){
+      groups.push({ name: L.ch > 1 ? `Kernel ${c+1} (3×3 stencil)` : 'Kernel (3×3 stencil)', cols:3,
+        items:[0,1,2,3,4,5,6,7,8].map(i => ({ key:`k${c}_${i}`, label:`kernel${L.ch > 1 ? ' '+(c+1) : ''}: ${['up-left','up','up-right','left','centre','right','down-left','down','down-right'][i]}`, centre:i === 4 })) });
+      groups.push({ name: L.ch > 1 ? `Bias ${c+1}` : 'Bias', cols:1, items:[{ key:'b'+c, label:`bias of kernel${L.ch > 1 ? ' '+(c+1) : ''}` }] });
+    }
+    if(L.ch > 1) groups.push({ name:'Output neuron', cols:3, items:[{ key:'v0', label:'K1 → OUT', tag:'K1' }, { key:'v1', label:'K2 → OUT', tag:'K2' }, { key:'c', label:'bias of OUT', tag:'bias' }] });
+  } else if(L.arch === 'rnn'){
+    for(let j=0; j<L.H; j++){
+      const items = [{ key:'wx'+j, label:`input → H${j+1}`, tag:'in' }];
+      for(let k=0; k<L.H; k++) items.push({ key:`a${j}${k}`, label:`last H${k+1} → H${j+1}` + (j === k ? ' (memory)' : ''), tag:'H'+(k+1)+'′' });
+      items.push({ key:'b'+j, label:`bias of H${j+1}`, tag:'bias' });
+      groups.push({ name:`Cell H${j+1} reads`, cols:items.length, items });
+    }
+    const items = []; for(let j=0; j<L.H; j++) items.push({ key:'v'+j, label:`H${j+1} → OUT`, tag:'H'+(j+1) });
+    items.push({ key:'c', label:'bias of OUT', tag:'bias' });
+    groups.push({ name:'Output reads', cols:items.length, items });
+  } else {
+    groups.push({ name:'Position score: how far away is the token being read?', cols:7, items:OFFS.map((d, i) => ({ key:'p'+d, label:`position score for offset ${OFFNAME[i]}`, tag:OFFNAME[i] })) });
+    const items = [];
+    for(let a=0; a<3; a++) for(let b=0; b<3; b++) items.push({ key:`q${a}${b}`, label:`content score: ${SNAME[a]} reading a ${SNAME[b]}`, tag:`${SHAPES[a]}→${SHAPES[b]}` });
+    groups.push({ name:'Content score: reader → what it reads', cols:3, items });
+  }
+  return groups;
+}
+const blank = () => { const o = {}; for(const q of list) o[q.key] = 0; return o; };
+const withSol = L => Object.assign(blank(), L.sol);
+
+/* ================= the three architectures ================= */
+function cnnRun(L, p, img){
+  const maps = [];
+  for(let c=0; c<L.ch; c++){
+    const m = blankImg();
+    for(let y=0; y<N; y++) for(let x=0; x<N; x++){ const n = neigh(img, y, x); let z = p['b'+c]; for(let i=0; i<9; i++) z += p[`k${c}_${i}`]*n[i]; m[y][x] = step(z); }
+    maps.push(m);
+  }
+  if(L.ch === 1) return maps[0];
+  const out = blankImg();
+  for(let y=0; y<N; y++) for(let x=0; x<N; x++) out[y][x] = step(p.v0*maps[0][y][x] + p.v1*maps[1][y][x] + p.c);
+  return out;
+}
+const cnnWant = (L, img) => img.map((row, y) => row.map((_, x) => L.f(neigh(img, y, x))));
+function rnnRun(L, p, xs){
+  let h = new Array(L.H).fill(0); const hs = [], out = [];
+  for(const x of xs){
+    const nh = [];
+    for(let j=0; j<L.H; j++){ let z = p['wx'+j]*x + p['b'+j]; for(let k=0; k<L.H; k++) z += p[`a${j}${k}`]*h[k]; nh.push(L.act === 'relu' ? Math.max(0, z) : step(z)); }
+    h = nh; hs.push(h);
+    let z = p.c; for(let j=0; j<L.H; j++) z += p['v'+j]*h[j];
+    out.push(L.out === 'lin' ? z : step(z));
+  }
+  return { hs, out };
+}
+function attRun(p, row){
+  // each token reads the token with the highest score; ties go to the nearest, itself first, then the left
+  return row.map((t, i) => {
+    let best = i, bs = -1e9, bd = 1e9;
+    for(let j=0; j<row.length; j++){
+      const d = j - i, s = p['p' + Math.max(-3, Math.min(3, d))] + p[`q${t.s}${row[j].s}`], ad = Math.abs(d) - (d < 0 ? .1 : 0);
+      if(s > bs + 1e-9 || (Math.abs(s - bs) < 1e-9 && ad < bd)){ best = j; bs = s; bd = ad; }
+    }
+    return best;
+  });
+}
+// How many test points are right, out of how many.
+function score(L, p){
+  let good = 0, total = 0;
+  if(L.arch === 'cnn') for(const img of (L.images || IMAGES)){ const got = cnnRun(L, p, img), want = cnnWant(L, img); for(let y=0; y<N; y++) for(let x=0; x<N; x++){ total++; if(got[y][x] === want[y][x]) good++; } }
+  else if(L.arch === 'rnn') for(const xs of L.seqs){ const got = rnnRun(L, p, xs).out, want = L.f(xs); want.forEach((w, i) => { total++; if(Math.abs(got[i] - w) < 1e-9) good++; }); }
+  else for(const row of L.rows){ const at = attRun(p, row), want = L.f(row); want.forEach((w, i) => { total++; if(row[at[i]].c === w) good++; }); }
+  return { good, total };
+}
+const allPass = (L, p) => { const s = score(L, p); return s.good === s.total; };
+// How big is the network these few numbers define?
+function scaleOf(L, long){
+  const w = list.length;
+  if(L.arch === 'cnn'){
+    const neurons = L.ch*N*N + (L.ch > 1 ? N*N : 0), conns = L.ch*N*N*9 + (L.ch > 1 ? N*N*2 : 0);
+    return long ? `${w} weights became ${neurons} neurons and ${conns} connections` : `${w} weights → ${conns} connections`;
+  }
+  if(L.arch === 'rnn') return long ? `${w} weights, reused at each of ${L.seqs[0].length} time steps` : `${w} weights × ${L.seqs[0].length} steps`;
+  const pairs = L.rows[0].length*L.rows[0].length;
+  return long ? `${w} weights scored all ${pairs} pairs of tokens` : `${w} weights → ${pairs} pairs`;
+}
+
+/* ================= persistence, sound, toast ================= */
+let done = {};
+try{ done = JSON.parse(localStorage.getItem('weightsmith2Done') || '{}') || {}; }catch(e){}
+let audio = null, muted = false;
+$('sound').addEventListener('click', () => { muted = !muted; $('sound').textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='triangle', vol=.08){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t0 = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0+len);
+    o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0+len);
+  }catch(e){}
+}
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100); }
+
+/* ================= drawing ================= */
+function drawParams(){
+  const L = LEVELS[level], box = $('params'); box.innerHTML = '';
+  let n = 0;
+  for(const g of buildParams(L)){
+    const wrap = document.createElement('div'); wrap.className = 'group';
+    wrap.innerHTML = `<div class="gname">${g.name}</div>`;
+    const grid = document.createElement('div'); grid.className = 'chips'; grid.style.gridTemplateColumns = `repeat(${g.cols}, auto)`;
+    for(const it of g.items){
+      const v = P[it.key], b = document.createElement('button');
+      b.className = 'chip' + (v > 0 ? ' pos' : v < 0 ? ' neg' : '') + (n === sel ? ' sel' : '') + (it.centre ? ' centre' : '');
+      b.dataset.p = n; b.setAttribute('aria-label', it.label + ': ' + v);
+      b.innerHTML = (it.tag ? `<small>${it.tag}</small>` : '') + fmt(v);
+      grid.appendChild(b); n++;
+    }
+    wrap.appendChild(grid); box.appendChild(wrap);
+  }
+  const q = list[sel]; $('what').textContent = q.label; $('slider').value = P[q.key]; $('val').textContent = fmt(P[q.key]);
+}
+$('params').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if(!b) return; sel = +b.dataset.p; ping(520, .04); drawParams(); });
+
+function imgCanvas(g, title, diff){
+  const cs = 7, pad = 14, c = document.createElement('canvas'), DPR = Math.min(devicePixelRatio||1, 2), W = N*cs + 2, H = N*cs + pad + 2;
+  c.width = W*DPR; c.height = H*DPR; c.style.width = W+'px'; c.style.height = H+'px';
+  const x = c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0);
+  x.font = '600 10.5px Fredoka, sans-serif'; x.fillStyle = '#D9F9FF'; x.textAlign = 'center'; x.fillText(title, W/2, 10);
+  x.fillStyle = '#0A0618'; x.fillRect(1, pad, N*cs, N*cs);
+  for(let yy=0; yy<N; yy++) for(let xx=0; xx<N; xx++){
+    const bad = diff && diff[yy][xx] !== g[yy][xx];
+    if(g[yy][xx]){ x.fillStyle = bad ? '#FF2BD6' : '#19F0FF'; x.fillRect(1 + xx*cs, pad + yy*cs, cs - 1, cs - 1); }
+    else if(bad){ x.strokeStyle = '#FF2BD6'; x.lineWidth = 1.5; x.strokeRect(1.75 + xx*cs, pad + .75 + yy*cs, cs - 2.5, cs - 2.5); }
+  }
+  x.strokeStyle = '#19F0FF66'; x.lineWidth = 1; x.strokeRect(.5, pad - .5, N*cs + 1, N*cs + 1);
+  return c;
+}
+function drawView(){
+  const L = LEVELS[level], box = $('view'); box.innerHTML = '';
+  if(L.arch === 'cnn'){
+    const imgs = L.images || IMAGES;
+    const tabs = document.createElement('div'); tabs.className = 'tabs';
+    imgs.forEach((_, i) => { const b = document.createElement('button'); b.className = 'btn' + (i === tab ? ' on' : ''); b.textContent = 'Image ' + (i+1); b.addEventListener('click', () => { stopRun(); tab = i; drawView(); }); tabs.appendChild(b); });
+    if(L.life){ const b = document.createElement('button'); b.className = 'btn' + (running ? ' on' : ''); b.id = 'runBtn'; b.textContent = running ? '⏹ Stop' : '▶ Run my network'; b.addEventListener('click', toggleRun); tabs.appendChild(b); }
+    box.appendChild(tabs);
+    const row = document.createElement('div'); row.style.cssText = 'display:flex; gap:6px; justify-content:center; flex-wrap:wrap';
+    if(running){
+      row.appendChild(imgCanvas(running.grid, `your network, step ${running.n}`));
+      row.appendChild(imgCanvas(running.truth, 'real Life, same step', null));
+    } else {
+      const img = imgs[tab], got = cnnRun(L, P, img), want = cnnWant(L, img);
+      row.appendChild(imgCanvas(img, 'input')); row.appendChild(imgCanvas(got, 'your output', want)); row.appendChild(imgCanvas(want, 'target'));
+    }
+    box.appendChild(row);
+    const note = document.createElement('div'); note.className = 'note';
+    note.textContent = running ? 'Your network feeds on its own output. If it matches real Life, you built a computer.' : 'Pink marks pixels where your output differs from the target.';
+    box.appendChild(note);
+  } else if(L.arch === 'rnn'){
+    for(const xs of L.seqs){
+      const r = rnnRun(L, P, xs), want = L.f(xs), t = document.createElement('table'); t.className = 'seq';
+      const line = (name, vals, cls) => `<tr><th>${name}</th>${vals.map((v, i) => `<td class="${typeof cls === 'function' ? cls(v, i) : cls}">${fmt(Math.round(v*10)/10)}</td>`).join('')}</tr>`;
+      let html = line('input', xs, v => v ? 'on' : '');
+      for(let j=0; j<L.H; j++) html += line('H'+(j+1), r.hs.map(h => h[j]), 'hid');
+      html += line('output', r.out, (v, i) => Math.abs(v - want[i]) < 1e-9 ? 'ok' : 'bad');
+      html += line('target', want, 'want');
+      t.innerHTML = html; box.appendChild(t);
+    }
+    const note = document.createElement('div'); note.className = 'note'; note.textContent = 'Time runs left to right. The H rows are the cell’s memory at each step.'; box.appendChild(note);
+  } else {
+    L.rows.forEach(row => box.appendChild(attCanvas(L, row)));
+    const note = document.createElement('div'); note.className = 'note'; note.textContent = 'Arcs show which token each one reads. Top row: the tokens. Bottom row: your output colours (✗ marks a wrong one).'; box.appendChild(note);
+  }
+}
+function shape(x, s, cx, cy, r, col){
+  x.fillStyle = col; x.beginPath();
+  if(s === 0) x.arc(cx, cy, r, 0, 6.2832);
+  else if(s === 1) x.rect(cx - r*.9, cy - r*.9, r*1.8, r*1.8);
+  else { x.moveTo(cx, cy - r*1.1); x.lineTo(cx + r*1.05, cy + r*.85); x.lineTo(cx - r*1.05, cy + r*.85); x.closePath(); }
+  x.fill();
+}
+function attCanvas(L, row){
+  const n = row.length, gap = 38, W = n*gap + 12, H = 128, c = document.createElement('canvas'), DPR = Math.min(devicePixelRatio||1, 2);
+  c.width = W*DPR; c.height = H*DPR; c.style.width = W+'px'; c.style.height = H+'px';
+  const x = c.getContext('2d'); x.setTransform(DPR,0,0,DPR,0,0);
+  const at = attRun(P, row), want = L.f(row), X = i => 6 + gap/2 + i*gap, yT = 62, yO = 104;
+  at.forEach((j, i) => {                                   // arcs: reader i reads token j
+    const ok = row[j].c === want[i];
+    x.strokeStyle = ok ? '#39FF88cc' : '#FF2BD6cc'; x.lineWidth = 2;
+    x.beginPath();
+    if(j === i){ x.arc(X(i), yT - 19, 6, 0, 6.2832); }
+    else { const mid = (X(i) + X(j))/2, lift = 12 + Math.abs(j - i)*6.5; x.moveTo(X(i), yT - 13); x.quadraticCurveTo(mid, yT - 13 - lift*1.6, X(j), yT - 13); }
+    x.stroke();
+    if(j !== i){ x.fillStyle = x.strokeStyle; x.beginPath(); x.arc(X(j), yT - 13, 3, 0, 6.2832); x.fill(); }
+  });
+  row.forEach((t, i) => {
+    shape(x, t.s, X(i), yT, 11, COLORS[t.c]);
+    const ok = row[at[i]].c === want[i];
+    x.fillStyle = '#0A0618'; x.fillRect(X(i) - 13, yO - 13, 26, 26);
+    x.fillStyle = COLORS[row[at[i]].c]; x.fillRect(X(i) - 10, yO - 10, 20, 20);
+    x.lineWidth = 2.5; x.strokeStyle = ok ? '#39FF88' : '#FF2BD6'; x.strokeRect(X(i) - 13, yO - 13, 26, 26);
+    if(!ok){ x.fillStyle = '#05030F'; x.font = '700 15px Fredoka, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('✗', X(i), yO + 1);
+      x.fillStyle = COLORS[want[i]]; x.beginPath(); x.arc(X(i) + 12, yO - 12, 5, 0, 6.2832); x.fill(); x.strokeStyle = '#05030F'; x.lineWidth = 1; x.stroke(); }
+  });
+  return c;
+}
+
+/* ---------- Life: let the player's network run on its own output ---------- */
+function stopRun(){ if(running){ clearInterval(running.timer); running = null; } }
+function toggleRun(){
+  const L = LEVELS[level];
+  if(running){ stopRun(); drawView(); return; }
+  const start = (L.images || IMAGES)[tab].map(r => r.slice());
+  running = { grid:start, truth:start.map(r => r.slice()), n:0, timer:setInterval(() => {
+    running.grid = cnnRun(L, P, running.grid); running.truth = cnnWant(L, running.truth); running.n++;
+    drawView();
+  }, 170) };
+  drawView();
+}
+
+/* ================= flow ================= */
+function refresh(){
+  const L = LEVELS[level];
+  drawParams(); drawView();
+  const s = score(L, P);
+  $('scale').textContent = scaleOf(L);
+  $('status').innerHTML = L.arch === 'cnn' ? `<b>${s.total - s.good}</b> wrong pixels across ${(L.images || IMAGES).length} images`
+    : L.arch === 'rnn' ? `<b>${s.good}</b> of ${s.total} steps correct` : `<b>${s.good}</b> of ${s.total} tokens correct`;
+  if(!solved && s.good === s.total) win();
+}
+function change(v){
+  const q = list[sel], before = P[q.key];
+  P[q.key] = Math.max(-4, Math.min(4, Math.round(v*2)/2)); if(P[q.key] === before) return;
+  ping(330 + (P[q.key] + 4)*45, .05);
+  if(solved && !allPass(LEVELS[level], P)) solved = false;
+  refresh();
+}
+$('slider').addEventListener('input', e => change(+e.target.value));
+$('minus').addEventListener('click', () => change(P[list[sel].key] - .5));
+$('plus').addEventListener('click', () => change(P[list[sel].key] + .5));
+$('zero').addEventListener('click', () => { P = blank(); solved = false; ping(220, .08); refresh(); });
+const ARCH = { cnn:'Convolution: one stencil, every pixel', rnn:'Recurrent cell: one cell, every time step', att:'Attention: one score table, every token' };
+function loadLevel(n){
+  stopRun();
+  level = n; const L = LEVELS[n];
+  list = buildParams(L).flatMap(g => g.items); P = blank(); sel = L.arch === 'cnn' ? 4 : 0; solved = false; hintStep = 0; tab = 0;
+  $('lvName').textContent = `${n+1}. ${L.name}`;
+  $('archName').textContent = ARCH[L.arch];
+  $('goal').textContent = 'Target: ' + L.goal;
+  $('lesson').innerHTML = L.lesson; $('hintBtn').textContent = '💡 Hint';
+  $('overlay').classList.add('hidden');
+  try{ localStorage.setItem('weightsmith2Level', n); }catch(e){}
+  refresh();
+}
+$('hintBtn').addEventListener('click', () => {
+  const L = LEVELS[level];
+  if(hintStep === 0){ hintStep = 1; $('lesson').innerHTML = L.lesson + `<span class="hintline">💡 ${L.hint}</span>`; $('hintBtn').textContent = '👀 Show an answer'; }
+  else { hintStep = 2; P = withSol(L); solved = true; toast('One way to do it'); refresh(); }      // revealed: not counted as solved
+});
+function win(){
+  solved = true;
+  const L = LEVELS[level], here = level, next = level + 1;
+  if(!done[level]){ done[level] = 1; try{ localStorage.setItem('weightsmith2Done', JSON.stringify(done)); }catch(e){} }
+  [523,659,784,1047].forEach((f,i) => ping(f, .14, i*.08));
+  toast('It works! ✨');
+  const last = next >= LEVELS.length;
+  setTimeout(() => solved && level === here && showCard(`
+    <div class="big">${L.life ? '🧬' : last ? '🏆' : '✅'}</div><h2>${L.name}: programmed</h2>
+    <p>${scaleOf(L, true)}.</p>
+    ${L.life ? '<p>You hand-wrote a neural network that runs the <b>Game of Life</b>, which can itself compute anything. Close this and press <b>Run my network</b>.</p>' : ''}
+    ${last ? '<p>That is all three architectures. Convolutions share weights across <b>space</b>, recurrent cells across <b>time</b>, attention across <b>pairs</b>. That sharing is how a short program becomes a big network.</p>' : ''}`,
+    [...(last ? [] : [{label:'Next level', go:() => loadLevel(next)}]),
+     {label: L.life ? 'Watch it run' : 'Keep tinkering', go:() => { $('overlay').classList.add('hidden'); if(L.life && !running) toggleRun(); }, plain:!last && !L.life}]), 900);
+}
+function showCard(html, buttons){
+  const card = $('card'); card.innerHTML = html;
+  const row = document.createElement('div'); row.className = 'row';
+  for(const b of buttons){ const el = document.createElement('button'); el.className = 'btn' + (b.plain ? '' : ' go'); el.textContent = b.label; el.addEventListener('click', b.go); row.appendChild(el); }
+  card.appendChild(row); $('overlay').classList.remove('hidden');
+}
+function showLevels(){
+  const card = $('card');
+  card.innerHTML = `<h2>Levels</h2><p><b style="color:#19F0FF">Convolution</b> · <b style="color:#FF2BD6">recurrent</b> · <b style="color:#39FF88">attention</b></p>`;
+  const grid = document.createElement('div'); grid.className = 'lvgrid';
+  LEVELS.forEach((L, n) => { const b = document.createElement('button'); b.className = 'lv ' + L.arch;
+    b.innerHTML = (n+1) + `<small>${done[n] ? '✓' : ''}</small>`; b.setAttribute('aria-label', L.name);
+    b.addEventListener('click', () => loadLevel(n)); grid.appendChild(b); });
+  card.appendChild(grid);
+  const close = document.createElement('button'); close.className = 'btn'; close.style.marginTop = '12px'; close.textContent = 'Close';
+  close.addEventListener('click', () => $('overlay').classList.add('hidden')); card.appendChild(close);
+  $('overlay').classList.remove('hidden');
+}
+$('levelsBtn').addEventListener('click', showLevels);
+addEventListener('keydown', e => {
+  if(!$('overlay').classList.contains('hidden')) return;
+  const n = list.length, k = e.key;
+  if(k === 'ArrowRight' || k === '+' || k === '='){ e.preventDefault(); $('plus').click(); }
+  else if(k === 'ArrowLeft' || k === '-'){ e.preventDefault(); $('minus').click(); }
+  else if(k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)){ e.preventDefault(); sel = (sel + 1) % n; drawParams(); }
+  else if(k === 'ArrowUp' || (k === 'Tab' && e.shiftKey)){ e.preventDefault(); sel = (sel + n - 1) % n; drawParams(); }
+  else if(k === '0'){ change(0); }
+});
+
+/* ================= go ================= */
+let startAt = 0;
+try{ startAt = Math.max(0, Math.min(LEVELS.length-1, +localStorage.getItem('weightsmith2Level') || 0)); }catch(e){}
+loadLevel(startAt);
+showCard(`<div class="big">🧠🏗️</div><h2>Weightsmith II</h2>
+  <p>Still no training: <b>you</b> set the weights. But these networks have hundreds of neurons, so you can’t wire them one at a time.</p>
+  <p>The trick real networks use is <b>sharing</b>: a few numbers, reused everywhere. Three architectures, three ways to share: across <b>space</b>, across <b>time</b>, and across <b>pairs of tokens</b>.</p>`,
+  [{label:'Start', go:() => { $('overlay').classList.add('hidden'); ping(523,.08); ping(784,.1,.08); }}]);
+</script>
+</body>
+</html>
