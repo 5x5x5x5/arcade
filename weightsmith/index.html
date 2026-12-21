@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Weightsmith</title>
+<meta name="description" content="Program tiny neural networks by hand. No training: you set the weights.">
+<meta name="theme-color" content="#05030F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Weightsmith">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%A0%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --ink:#19F0FF; --hot:#FF2BD6; --bg:#0D0720; --gold:#FFE94A; --ok:#39FF88; --text:#D9F9FF; }
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+  html{ background:#05030F; }
+  body{
+    font-family:'Nunito',sans-serif; color:var(--ink); min-height:100vh;
+    background:
+      radial-gradient(ellipse at 50% 115%, #FF2BD62b 0%, transparent 55%),
+      linear-gradient(#05030F, #120A2E 60%, #1D0B3A) fixed;
+    display:flex; flex-direction:column; align-items:center;
+    user-select:none; -webkit-user-select:none;
+    padding:env(safe-area-inset-top) 8px 28px;
+  }
+  header{ text-align:center; padding:8px 0 0; }
+  h1{
+    font-family:'Fredoka',sans-serif; font-weight:700; letter-spacing:3px; text-transform:uppercase;
+    font-size:clamp(1.1rem, 5vw, 1.7rem); text-shadow:0 0 10px var(--ink), 0 0 22px #19F0FF88;
+  }
+  .hud{ display:flex; align-items:center; gap:6px; justify-content:center; margin-top:6px; flex-wrap:wrap; }
+  .badge, .btn{
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); border-radius:12px;
+    padding:4px 10px; box-shadow:0 0 10px #19F0FF66, inset 0 0 8px #19F0FF22;
+  }
+  .badge.gold{ color:var(--gold); border-color:var(--gold); box-shadow:0 0 10px #FFE94A66; }
+  .btn{ cursor:pointer; text-decoration:none; }
+  .btn:active{ transform:translateY(2px); background:#19F0FF33; }
+  .btn:focus-visible{ outline:3px solid var(--hot); outline-offset:2px; }
+  .home{ position:fixed; left:10px; top:calc(8px + env(safe-area-inset-top)); z-index:6; }
+  main{ width:min(100%, 980px); display:grid; grid-template-columns:1fr; gap:8px; margin-top:8px; }
+  @media (min-width:860px){ main{ grid-template-columns:1.25fr 1fr; align-items:start; } #lesson{ grid-column:1 / -1; } }
+  .panel{ background:#0A061899; border:1px solid #19F0FF55; border-radius:14px; padding:8px; }
+  #net{ display:block; width:100%; height:auto; touch-action:manipulation; }
+  #net text{ font-family:'Fredoka',sans-serif; font-weight:600; pointer-events:none; }
+  #net .hit{ cursor:pointer; }
+  #tuner{ display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; justify-content:center; }
+  #tuner .what{ font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem; color:var(--gold); flex-basis:100%; text-align:center; min-height:1.2em; }
+  #tuner input[type=range]{ flex:1; min-width:150px; accent-color:var(--hot); height:28px; }
+  #tuner .val{ font-family:'Fredoka',sans-serif; font-weight:700; font-size:1.3rem; color:#fff; min-width:58px; text-align:center; text-shadow:0 0 8px #ffffff66; }
+  #tuner .btn{ min-width:40px; font-size:1.1rem; }
+  .side h3{ font-family:'Fredoka',sans-serif; font-size:.95rem; font-weight:600; color:var(--gold); text-align:center; margin-bottom:4px; }
+  #plot{ display:block; margin:0 auto; max-width:100%; }
+  table{ border-collapse:collapse; margin:6px auto 0; font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem; }
+  th, td{ padding:3px 9px; text-align:center; }
+  th{ color:var(--text); opacity:.75; font-size:.78rem; }
+  tr.case{ cursor:pointer; }
+  tr.case td{ border-top:1px solid #19F0FF22; color:var(--text); }
+  tr.case.probe td{ background:#19F0FF1f; }
+  td.ok{ color:var(--ok); } td.bad{ color:var(--hot); }
+  .gridwrap{ display:grid; gap:4px; justify-content:center; margin-top:6px; }
+  .cell{ width:44px; height:38px; border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer;
+    font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem; border:2px solid #FF2BD6; color:#FF9DEC; background:#FF2BD614; line-height:1.05; }
+  .cell.ok{ border-color:var(--ok); color:var(--ok); background:#39FF8814; }
+  .cell.probe{ box-shadow:0 0 0 2px #fff; }
+  .cell small{ font-size:.58rem; opacity:.75; }
+  .axis{ font-family:'Fredoka',sans-serif; font-size:.72rem; color:var(--text); opacity:.7; text-align:center; margin-top:3px; }
+  #status{ font-family:'Fredoka',sans-serif; font-weight:600; text-align:center; margin-top:6px; font-size:.95rem; color:var(--text); }
+  #status b{ color:var(--gold); font-weight:600; }
+  #lesson{
+    padding:9px 12px; text-align:center; font-weight:800; font-size:.88rem; line-height:1.4; color:var(--text);
+    border:1px dashed #19F0FF66; border-radius:12px; background:#0D072088;
+  }
+  #lesson b{ color:var(--gold); }
+  #lesson .hintline{ display:block; margin-top:6px; color:#FF9DEC; }
+  .tools{ display:flex; gap:8px; justify-content:center; margin-top:8px; flex-wrap:wrap; }
+  #toast{
+    position:fixed; left:50%; top:64px; transform:translate(-50%,-50%) scale(0);
+    font-family:'Fredoka',sans-serif; font-weight:700; font-size:clamp(1.1rem, 5.4vw, 1.7rem);
+    color:#05030F; background:var(--hot); padding:8px 20px; border-radius:18px;
+    box-shadow:0 0 18px var(--hot); pointer-events:none; white-space:nowrap; z-index:9;
+    transition:transform .25s cubic-bezier(.34,1.6,.64,1); rotate:-3deg;
+  }
+  #toast.show{ transform:translate(-50%,-50%) scale(1); }
+  #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#05030Fd9; z-index:8; padding:14px; }
+  #overlay.hidden{ display:none; }
+  .card{
+    background:var(--bg); border:2px solid var(--ink); border-radius:18px; padding:16px 18px;
+    box-shadow:0 0 18px #19F0FF88; text-align:center; max-width:460px; max-height:92vh; overflow:auto;
+  }
+  .card .big{ font-size:2.1rem; }
+  .card h2{ font-family:'Fredoka',sans-serif; font-size:1.35rem; margin-top:2px; text-shadow:0 0 10px #19F0FF88; }
+  .card p{ font-weight:800; margin-top:6px; font-size:.92rem; line-height:1.38; color:var(--text); }
+  .card p b{ color:var(--gold); }
+  .card .go{ margin-top:12px; font-size:1.1rem; padding:6px 18px; background:var(--hot); color:#05030F; border-color:var(--hot); box-shadow:0 0 14px var(--hot); }
+  .card .row{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .card .row .btn:not(.go){ margin-top:12px; }
+  .stars{ font-size:1.7rem; letter-spacing:4px; margin-top:6px; color:var(--gold); text-shadow:0 0 10px var(--gold); }
+  .lvgrid{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:12px; }
+  .lv{ font-family:'Fredoka',sans-serif; font-weight:600; font-size:1rem; padding:8px 2px 6px; border-radius:12px; cursor:pointer;
+    background:#1B0B3A; color:var(--ink); border:2px solid var(--ink); box-shadow:0 0 8px #19F0FF55; }
+  .lv.c2{ border-color:var(--hot); color:var(--hot); box-shadow:0 0 8px #FF2BD655; }
+  .lv.c3{ border-color:var(--ok); color:var(--ok); box-shadow:0 0 8px #39FF8855; }
+  .lv small{ display:block; font-size:.62rem; color:var(--gold); min-height:1em; letter-spacing:1px; }
+</style>
+</head>
+<body>
+<a class="btn home" href="../" aria-label="Back to the arcade">🕹️</a>
+<header>
+  <h1>Weightsmith</h1>
+  <div class="hud">
+    <div class="badge" id="lvName">1</div>
+    <div class="badge gold" id="budget">0 weights</div>
+    <button class="btn" id="levelsBtn">Levels</button>
+    <button class="btn" id="sound" aria-label="Toggle sound">🔊</button>
+  </div>
+</header>
+
+<main>
+  <div class="panel">
+    <svg id="net" viewBox="0 0 360 230" role="img" aria-label="The network. Tap a weight or bias to select it."></svg>
+    <div id="tuner">
+      <div class="what" id="what"></div>
+      <button class="btn" id="minus" aria-label="Decrease">−</button>
+      <input type="range" id="slider" min="-3" max="3" step="0.5" value="0" aria-label="Value of the selected weight">
+      <button class="btn" id="plus" aria-label="Increase">+</button>
+      <div class="val" id="val">0</div>
+    </div>
+    <div class="tools">
+      <button class="btn" id="hintBtn">💡 Hint</button>
+      <button class="btn" id="zero">⟲ Clear</button>
+    </div>
+  </div>
+  <div class="panel side">
+    <h3 id="goal"></h3>
+    <canvas id="plot" width="300" height="220"></canvas>
+    <div id="cases"></div>
+    <div id="status"></div>
+  </div>
+  <div id="lesson"></div>
+</main>
+
+<div id="toast" role="status"></div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+/* ================= levels =================
+   A level is a tiny network shape plus a target function. Nothing is trained: the player sets
+   every weight and bias by hand, in steps of 0.5 from −3 to 3.
+     ins   input names            hid   number of hidden neurons (0 = one neuron, inputs straight to output)
+     act   hidden activation      out   'step' (fires 1 when its sum > 0) or 'lin' (passes its sum through)
+     view  how the tests are shown: plane | table | grid | curve
+     f     the target             sol   one known answer (used for the hint and to set par)        */
+const B2 = [[0,0],[0,1],[1,0],[1,1]];
+const B3 = []; for(let n=0; n<8; n++) B3.push([n>>2&1, n>>1&1, n&1]);
+const G4 = []; for(let a=0; a<4; a++) for(let b=0; b<4; b++) G4.push([a,b]);
+const span = (lo, hi) => { const o = []; for(let x=lo; x<=hi+1e-9; x+=.5) o.push([x]); return o; };
+const LEVELS = [
+  { ch:1, name:'Wire', goal:'OUT = A', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>x[0],
+    sol:{V:[1,0], c:0},
+    lesson:'A neuron adds up its inputs, each multiplied by a <b>weight</b>, plus a <b>bias</b>. This one fires (outputs 1) when that sum is above 0. Tap the weight on the line from <b>A</b> and raise it.',
+    hint:'Give A a positive weight and leave B at 0.' },
+  { ch:1, name:'Not', goal:'OUT = not A', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>1-x[0],
+    sol:{V:[-1,0], c:.5},
+    lesson:'Now fire only when A is <b>off</b>. A negative weight makes an input push the sum down. The <b>bias</b> (tap the chip under the neuron) is what the neuron does when nothing is on.',
+    hint:'Negative weight on A, and a small positive bias so it fires when A is 0.' },
+  { ch:1, name:'And', goal:'OUT = A and B', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>x[0]&x[1],
+    sol:{V:[1,1], c:-1.5},
+    lesson:'The picture shows what a neuron really is: a <b>straight line</b> cutting the plane. Lit side fires. Weights tilt the line and the bias slides it. Put only the corner (1,1) on the lit side.',
+    hint:'Both weights 1. Then pick a bias that one input cannot overcome but two can.' },
+  { ch:1, name:'Or', goal:'OUT = A or B', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>x[0]|x[1],
+    sol:{V:[1,1], c:-.5},
+    lesson:'Same line, slid the other way. <b>And</b> and <b>Or</b> are the same weights with a different bias: the bias is a threshold.',
+    hint:'Both weights 1, and a bias that a single input can overcome.' },
+  { ch:1, name:'Nand', goal:'OUT = not (A and B)', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>1-(x[0]&x[1]),
+    sol:{V:[-1,-1], c:1.5},
+    lesson:'Flip every sign of <b>And</b> and you light the other side of the same line. NAND alone can build any logic circuit, so one neuron is already a universal part.',
+    hint:'Take your And answer and negate both weights and the bias.' },
+  { ch:1, name:'A but not B', goal:'OUT = A and not B', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>x[0]&(1-x[1]),
+    sol:{V:[1,-1], c:-.5},
+    lesson:'Mixed signs tilt the line the other way. One input <b>votes for</b>, the other <b>vetoes</b>.',
+    hint:'Positive on A, negative on B, small negative bias.' },
+  { ch:1, name:'Majority', goal:'OUT = at least two of A, B, C', ins:['A','B','C'], hid:0, out:'step', view:'table', cases:B3, f:x=>+(x[0]+x[1]+x[2] >= 2),
+    sol:{V:[1,1,1], c:-1.5},
+    lesson:'Three inputs: the line becomes a plane slicing a cube. A neuron is very good at <b>counting votes</b>, which takes a pile of gates in ordinary logic.',
+    hint:'All weights 1. The bias sets how many votes are needed.' },
+  { ch:1, name:'Bigger', goal:'OUT = A > B', ins:['A','B'], hid:0, out:'step', view:'grid', cases:G4, f:x=>+(x[0] > x[1]),
+    sol:{V:[1,-1], c:-.5},
+    lesson:'Inputs need not be bits. Here A and B run from 0 to 3. A neuron that <b>subtracts</b> is a comparator.',
+    hint:'Weight 1 on A and −1 on B computes A − B, which is above 0 exactly when A is bigger.' },
+
+  { ch:2, name:'Xor', goal:'OUT = A or B, but not both', ins:['A','B'], hid:2, act:'step', out:'step', view:'plane', cases:B2, f:x=>x[0]^x[1],
+    sol:{W:[[1,1],[1,1]], B:[-.5,-1.5], V:[1,-1], c:-.5},
+    lesson:'No single line separates these corners, so <b>one neuron cannot do XOR</b>. That fact stalled the whole field in 1969. The fix is a hidden layer: two neurons each draw a line, and the output combines them.',
+    hint:'Make H1 an Or and H2 an And. Then OUT = H1 and not H2.' },
+  { ch:2, name:'Same', goal:'OUT = (A equals B)', ins:['A','B'], hid:2, act:'step', out:'step', view:'plane', cases:B2, f:x=>1-(x[0]^x[1]),
+    sol:{W:[[1,1],[1,1]], B:[-.5,-1.5], V:[-1,1], c:.5},
+    lesson:'The hidden neurons are <b>features</b> you get to invent. Reuse the two from Xor and only rewire the output: the same features serve many programs.',
+    hint:'Keep H1 = Or and H2 = And. OUT fires unless H1 is on without H2.' },
+  { ch:2, name:'Exactly one', goal:'OUT = exactly one of A, B, C', ins:['A','B','C'], hid:2, act:'step', out:'step', view:'table', cases:B3, f:x=>+(x[0]+x[1]+x[2] === 1),
+    sol:{W:[[1,1,1],[1,1,1]], B:[-.5,-1.5], V:[1,-1], c:-.5},
+    lesson:'A useful trick: make hidden neurons that mean “<b>at least 1</b>” and “<b>at least 2</b>”. Their difference picks out a band.',
+    hint:'H1 = at least one (bias −0.5). H2 = at least two (bias −1.5). OUT = H1 and not H2.' },
+  { ch:2, name:'Parity', goal:'OUT = an odd number of A, B, C', ins:['A','B','C'], hid:3, act:'step', out:'step', view:'table', cases:B3, f:x=>x[0]^x[1]^x[2],
+    sol:{W:[[1,1,1],[1,1,1],[1,1,1]], B:[-.5,-1.5,-2.5], V:[1,-1,1], c:-.5},
+    lesson:'Parity is the classic hard case: flip any one input and the answer flips. Build a <b>staircase</b> of counters and add them with alternating signs.',
+    hint:'H1, H2, H3 = at least 1, 2, 3. OUT = H1 − H2 + H3, with a small negative bias.' },
+
+  { ch:3, name:'Absolute value', goal:'OUT = |x|', ins:['x'], hid:2, act:'relu', out:'lin', view:'curve', cases:span(-3,3), f:x=>Math.abs(x[0]),
+    sol:{W:[[1],[-1]], B:[0,0], V:[1,1], c:0},
+    lesson:'New neuron: <b>ReLU</b> passes its sum through when positive and outputs 0 otherwise. It is a line with one <b>bend</b>. The output now just adds things up. Build a V from two bends.',
+    hint:'H1 = relu(x) handles the right half. H2 = relu(−x) handles the left. Add them.' },
+  { ch:3, name:'Clamp', goal:'OUT = x, held between 0 and 1', ins:['x'], hid:2, act:'relu', out:'lin', view:'curve', cases:span(-2,3), f:x=>Math.max(0, Math.min(1, x[0])),
+    sol:{W:[[1],[1]], B:[0,-1], V:[1,-1], c:0},
+    lesson:'A bias on a ReLU moves <b>where</b> it bends. Start a ramp at 0, then cancel it with a second ramp that starts at 1.',
+    hint:'H1 = relu(x). H2 = relu(x − 1). OUT = H1 − H2.' },
+  { ch:3, name:'Max', goal:'OUT = the larger of a and b', ins:['a','b'], hid:2, act:'relu', out:'lin', view:'grid', cases:G4, f:x=>Math.max(x[0], x[1]),
+    sol:{W:[[1,0],[-1,1]], B:[0,0], V:[1,1], c:0},
+    lesson:'Networks have no <b>if</b>. But ReLU is a tiny one: relu(b − a) is “how much b is ahead, or nothing”. Start from a and add that.',
+    hint:'H1 = relu(a) carries a through. H2 = relu(b − a). OUT = H1 + H2.' },
+  { ch:3, name:'Tent', goal:'OUT = a tent: up to 1 at x = 1, back to 0 at x = 2', ins:['x'], hid:3, act:'relu', out:'lin', view:'curve', cases:span(-1,3), f:x=>Math.max(0, 1 - Math.abs(x[0]-1)),
+    sol:{W:[[1],[1],[1]], B:[0,-1,-2], V:[1,-2,1], c:0},
+    lesson:'Each ReLU adds one bend. With enough bends you can draw <b>any</b> shape, which is the real reason neural networks can approximate anything. Draw a bump with three.',
+    hint:'Bends at 0, 1 and 2. Go up with slope 1, turn it to −1 (subtract 2), then flatten (add 1).' },
+
+  { ch:3, name:'The lab', goal:'Free play', ins:['A','B'], hid:3, act:'step', out:'step', view:'plane', cases:B2, lab:true, f:null, sol:{},
+    lesson:'No target. Three hidden neurons means three lines to carve up the plane. Try boxing in a triangle. Writing algorithms straight into weights like this, and reading them back out, is a real research area.',
+    hint:'' },
+];
+
+/* ================= network ================= */
+let level = 0, P = null, sel = 0, probe = 0, solved = false, hintStep = 0;
+// P = { W:[hid][ins], B:[hid], V:[hid or ins], c }   every number is one tunable parameter
+function blank(L){
+  return { W:Array.from({length:L.hid}, () => L.ins.map(() => 0)), B:Array.from({length:L.hid}, () => 0),
+           V:Array.from({length:L.hid || L.ins.length}, () => 0), c:0 };
+}
+function fromSol(L){ const p = blank(L), s = L.sol; if(s.W) p.W = s.W.map(r => r.slice()); if(s.B) p.B = s.B.slice(); if(s.V) p.V = s.V.slice(); p.c = s.c || 0; return p; }
+const act = (kind, z) => kind === 'relu' ? Math.max(0, z) : (z > 0 ? 1 : 0);
+function run(L, p, x){
+  let h = x;
+  if(L.hid) h = p.W.map((row, j) => act(L.act, row.reduce((s, w, i) => s + w*x[i], p.B[j])));
+  const z = p.V.reduce((s, v, j) => s + v*h[j], p.c);
+  return { h: L.hid ? h : [], z, out: L.out === 'step' ? (z > 0 ? 1 : 0) : z };
+}
+// The flat list of parameters, in the order Tab walks them.
+function params(L){
+  const list = [];
+  for(let j=0; j<L.hid; j++){
+    for(let i=0; i<L.ins.length; i++) list.push({ t:'W', j, i, label:`weight ${L.ins[i]} → H${j+1}` });
+    list.push({ t:'B', j, label:`bias of H${j+1}` });
+  }
+  for(let j=0; j<(L.hid || L.ins.length); j++) list.push({ t:'V', j, label:`weight ${L.hid ? 'H'+(j+1) : L.ins[j]} → OUT` });
+  list.push({ t:'c', label:'bias of OUT' });
+  return list;
+}
+const getP = q => q.t === 'W' ? P.W[q.j][q.i] : q.t === 'B' ? P.B[q.j] : q.t === 'V' ? P.V[q.j] : P.c;
+function setP(q, v){ v = Math.max(-3, Math.min(3, Math.round(v*2)/2)); if(q.t === 'W') P.W[q.j][q.i] = v; else if(q.t === 'B') P.B[q.j] = v; else if(q.t === 'V') P.V[q.j] = v; else P.c = v; }
+const countNonZero = p => [...p.W.flat(), ...p.B, ...p.V, p.c].filter(v => v !== 0).length;
+const passes = (L, p, x) => Math.abs(run(L, p, x).out - L.f(x)) < 1e-6;
+const allPass = (L, p) => !L.lab && L.cases.every(x => passes(L, p, x));
+// Par is the fewest non-zero weights that can do the job. Levels 1-10 were checked by exhaustive
+// search; 11 and 12 are too big to search, so theirs is the best known and might be beaten.
+// The reference answers (sol) follow the hints, which are clearer but not always the tidiest.
+const PAR = [1, 2, 3, 2, 3, 2, 4, 2, 6, 7, 9, 14, 4, 5, 5, 8];
+LEVELS.forEach((L, n) => { L.par = L.lab ? 0 : PAR[n]; });
+
+/* ================= persistence, sound, toast ================= */
+const $ = id => document.getElementById(id);
+let stars = {};
+try{ stars = JSON.parse(localStorage.getItem('weightsmithStars') || '{}') || {}; }catch(e){}
+let audio = null, muted = false;
+$('sound').addEventListener('click', () => { muted = !muted; $('sound').textContent = muted ? '🔇' : '🔊'; });
+function ping(freq, len, delay=0, type='triangle', vol=.08){
+  if(muted) return;
+  try{
+    audio = audio || new (window.AudioContext||window.webkitAudioContext)();
+    const t0 = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.001, t0+len);
+    o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0+len);
+  }catch(e){}
+}
+const toastEl = $('toast'); let toastTimer = 0;
+function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100); }
+
+/* ================= drawing the network (SVG) ================= */
+const fmt = v => (v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : Math.abs(v));
+const fmtOut = v => Math.abs(v - Math.round(v)) < 1e-9 ? fmt(Math.round(v)) : (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+function layout(L){
+  const ys = (n, top=34, bot=188) => Array.from({length:n}, (_, i) => n === 1 ? 111 : top + (bot - top)*i/(n-1));
+  const nin = L.ins.length;
+  return { xin: 44, xh: 182, xo: 318, yin: ys(nin, nin === 2 ? 62 : 34, nin === 2 ? 160 : 188), yh: ys(L.hid, L.hid === 2 ? 58 : 34, L.hid === 2 ? 164 : 188), yo: 111 };
+}
+function drawNet(){
+  const L = LEVELS[level], G = layout(L), list = params(L), x = L.cases[probe] || L.cases[0], r = run(L, P, x);
+  let edges = '', chips = '', nodes = '';
+  const edge = (x1, y1, x2, y2, v, idx, t) => {
+    const col = v > 0 ? '#19F0FF' : v < 0 ? '#FF2BD6' : '#5a5f8a', on = idx === sel;
+    edges += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${v === 0 ? 1 : 1.2 + Math.abs(v)*1.5}" stroke-opacity="${v === 0 ? .45 : .9}" ${v === 0 ? 'stroke-dasharray="4 4"' : ''}/>`;
+    const cx = x1 + (x2 - x1)*t, cy = y1 + (y2 - y1)*t;
+    chips += `<g class="hit" data-p="${idx}"><rect x="${cx-17}" y="${cy-9}" width="34" height="18" rx="7" fill="${on ? '#FFE94A' : '#12082A'}" stroke="${on ? '#FFE94A' : col}" stroke-width="2"/>
+      <text x="${cx}" y="${cy+4.5}" text-anchor="middle" font-size="12" fill="${on ? '#05030F' : v === 0 ? '#8a8fb8' : '#fff'}">${fmt(v)}</text></g>`;
+  };
+  const bias = (cx, cy, v, idx) => {
+    const on = idx === sel;
+    chips += `<g class="hit" data-p="${idx}"><rect x="${cx-22}" y="${cy+21}" width="44" height="19" rx="7" fill="${on ? '#FFE94A' : '#12082A'}" stroke="${on ? '#FFE94A' : '#FFE94A88'}" stroke-width="1.5"/>
+      <text x="${cx}" y="${cy+35}" text-anchor="middle" font-size="11.5" fill="${on ? '#05030F' : '#FFE94A'}">b ${fmt(v)}</text></g>`;
+  };
+  const node = (cx, cy, name, val, kind) => {
+    const lit = kind !== 'in' ? val > 0 : val !== 0, col = kind === 'out' ? '#FFE94A' : kind === 'in' ? '#D9F9FF' : '#19F0FF';
+    nodes += `<circle cx="${cx}" cy="${cy}" r="19" fill="${lit ? col + '33' : '#0A0618'}" stroke="${col}" stroke-width="2.5"/>
+      <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" fill="#fff">${fmtOut(val)}</text>
+      <text x="${cx}" y="${cy-25}" text-anchor="middle" font-size="11" fill="${col}">${name}</text>`;
+  };
+  let n = 0;
+  if(L.hid){
+    for(let j=0; j<L.hid; j++){
+      for(let i=0; i<L.ins.length; i++) edge(G.xin+19, G.yin[i], G.xh-19, G.yh[j], P.W[j][i], n++, .25);
+      bias(G.xh, G.yh[j], P.B[j], n++);
+    }
+    for(let j=0; j<L.hid; j++) edge(G.xh+19, G.yh[j], G.xo-19, G.yo, P.V[j], n++, .42);
+    for(let j=0; j<L.hid; j++) node(G.xh, G.yh[j], 'H'+(j+1), r.h[j], 'hid');
+  } else {
+    for(let i=0; i<L.ins.length; i++) edge(G.xin+19, G.yin[i], G.xo-19, G.yo, P.V[i], n++, .42);
+  }
+  bias(G.xo, G.yo, P.c, n++);
+  for(let i=0; i<L.ins.length; i++) node(G.xin, G.yin[i], L.ins[i], x[i], 'in');
+  node(G.xo, G.yo, 'OUT', r.out, 'out');
+  $('net').innerHTML = edges + nodes + chips;
+  const q = list[sel];
+  $('what').textContent = q.label; $('slider').value = getP(q); $('val').textContent = fmt(getP(q));
+}
+$('net').addEventListener('click', e => { const g = e.target.closest('[data-p]'); if(!g) return; sel = +g.dataset.p; ping(520, .04); refresh(); });
+
+/* ================= the test panel ================= */
+const plot = $('plot'), pc = plot.getContext('2d');
+function drawPlot(){
+  const L = LEVELS[level], W = 300, H = 220;
+  const DPR = Math.min(devicePixelRatio||1, 2);
+  if(plot.width !== W*DPR){ plot.width = W*DPR; plot.height = H*DPR; plot.style.width = W+'px'; plot.style.height = H+'px'; }
+  pc.setTransform(DPR,0,0,DPR,0,0); pc.clearRect(0,0,W,H);
+  plot.style.display = (L.view === 'plane' || L.view === 'curve') ? 'block' : 'none';
+  if(L.view === 'plane'){
+    // every point of the plane, lit where the network fires: the decision boundary made visible
+    const lo = -.45, hi = 1.45, S = 200, ox = (W - S)/2, oy = 8, N = 50, cs = S/N;
+    const X = v => ox + (v - lo)/(hi - lo)*S, Y = v => oy + S - (v - lo)/(hi - lo)*S;
+    pc.fillStyle = '#0A0618'; pc.fillRect(ox, oy, S, S);
+    pc.fillStyle = '#19F0FF40';
+    for(let a=0; a<N; a++) for(let b=0; b<N; b++){
+      const va = lo + (a + .5)/N*(hi - lo), vb = lo + (b + .5)/N*(hi - lo);
+      if(run(L, P, [va, vb]).out > 0) pc.fillRect(ox + a*cs, oy + S - (b+1)*cs, cs + .5, cs + .5);
+    }
+    pc.strokeStyle = '#19F0FF66'; pc.lineWidth = 1; pc.strokeRect(ox, oy, S, S);
+    pc.font = '600 12px Fredoka, sans-serif'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
+    L.cases.forEach((x, n) => {
+      const want = L.lab ? run(L, P, x).out : L.f(x), ok = L.lab || passes(L, P, x);
+      pc.beginPath(); pc.arc(X(x[0]), Y(x[1]), n === probe ? 13 : 11, 0, 6.2832);
+      pc.fillStyle = want ? '#FFE94A' : '#12082A'; pc.fill();
+      pc.lineWidth = 3; pc.strokeStyle = ok ? '#39FF88' : '#FF2BD6'; pc.stroke();
+      pc.fillStyle = want ? '#05030F' : '#D9F9FF'; pc.fillText(want, X(x[0]), Y(x[1]) + 1);
+    });
+    pc.fillStyle = '#D9F9FFaa'; pc.fillText(L.ins[0] + ' →', ox + S/2, oy + S + 9);
+    pc.save(); pc.translate(ox - 10, oy + S/2); pc.rotate(-Math.PI/2); pc.fillText(L.ins[1] + ' →', 0, 0); pc.restore();
+  }
+  if(L.view === 'curve'){
+    const xs = L.cases.map(c => c[0]), x0 = xs[0], x1 = xs[xs.length-1];
+    const ys = L.cases.map(c => L.f(c)), y0 = Math.min(-0.5, ...ys) - .3, y1 = Math.max(1.5, ...ys) + .5;
+    const X = v => 16 + (v - x0)/(x1 - x0)*(W - 32), Y = v => H - 16 - (v - y0)/(y1 - y0)*(H - 32);
+    pc.strokeStyle = '#19F0FF33'; pc.lineWidth = 1;
+    pc.beginPath(); pc.moveTo(X(x0), Y(0)); pc.lineTo(X(x1), Y(0)); pc.moveTo(X(0), Y(y0)); pc.lineTo(X(0), Y(y1)); pc.stroke();
+    const curve = (fn, col, dash, lw) => { pc.strokeStyle = col; pc.lineWidth = lw; pc.setLineDash(dash); pc.beginPath();
+      for(let s=0; s<=120; s++){ const v = x0 + (x1 - x0)*s/120, y = Math.max(y0 - 1, Math.min(y1 + 1, fn(v))); s ? pc.lineTo(X(v), Y(y)) : pc.moveTo(X(v), Y(y)); } pc.stroke(); pc.setLineDash([]); };
+    curve(v => L.f([v]), '#FFE94A', [6, 5], 2.5);
+    curve(v => run(L, P, [v]).out, '#19F0FF', [], 2.5);
+    L.cases.forEach((x, n) => { const ok = passes(L, P, x), y = Math.max(y0, Math.min(y1, run(L, P, x).out));
+      pc.beginPath(); pc.arc(X(x[0]), Y(y), n === probe ? 5.5 : 3.5, 0, 6.2832); pc.fillStyle = ok ? '#39FF88' : '#FF2BD6'; pc.fill(); });
+    pc.font = '600 11px Fredoka, sans-serif'; pc.textBaseline = 'top'; pc.textAlign = 'left';
+    pc.fillStyle = '#FFE94A'; pc.fillText('- - target', 20, 6); pc.fillStyle = '#19F0FF'; pc.fillText('— yours', 92, 6);
+  }
+}
+plot.addEventListener('click', e => {
+  const L = LEVELS[level], r = plot.getBoundingClientRect(), px = (e.clientX - r.left)/r.width*300, py = (e.clientY - r.top)/r.height*220;
+  let best = 0, bd = 1e9;
+  L.cases.forEach((x, n) => {
+    let d;
+    if(L.view === 'plane'){ const lo = -.45, hi = 1.45, S = 200, ox = 50, oy = 8; d = Math.hypot(ox + (x[0]-lo)/(hi-lo)*S - px, oy + S - (x[1]-lo)/(hi-lo)*S - py); }
+    else { const x0 = L.cases[0][0], x1 = L.cases[L.cases.length-1][0]; d = Math.abs(16 + (x[0]-x0)/(x1-x0)*268 - px); }
+    if(d < bd){ bd = d; best = n; }
+  });
+  probe = best; refresh();
+});
+function drawCases(){
+  const L = LEVELS[level], box = $('cases');
+  if(L.view === 'grid'){
+    let html = `<div class="gridwrap" style="grid-template-columns:repeat(4, 44px)">`;
+    for(let b=3; b>=0; b--) for(let a=0; a<4; a++){
+      const n = a*4 + b, x = L.cases[n], got = run(L, P, x).out, ok = passes(L, P, x);
+      html += `<div class="cell ${ok ? 'ok' : ''} ${n === probe ? 'probe' : ''}" data-n="${n}">${fmtOut(got)}<small>${ok ? '✓' : 'want ' + fmtOut(L.f(x))}</small></div>`;
+    }
+    box.innerHTML = html + `</div><div class="axis">${L.ins[0]} → across (0–3) · ${L.ins[1]} ↑ up (0–3) · each cell shows your output</div>`;
+  } else if(L.view === 'curve'){
+    box.innerHTML = `<div class="axis">Tap the graph to probe a point. Dots are the test points.</div>`;
+  } else {
+    let html = `<table><tr>${L.ins.map(n => `<th>${n}</th>`).join('')}<th>want</th><th>got</th><th></th></tr>`;
+    L.cases.forEach((x, n) => { const got = run(L, P, x).out, ok = L.lab || passes(L, P, x);
+      html += `<tr class="case ${n === probe ? 'probe' : ''}" data-n="${n}">${x.map(v => `<td>${v}</td>`).join('')}<td>${L.lab ? '·' : L.f(x)}</td><td class="${ok ? 'ok' : 'bad'}">${got}</td><td class="${ok ? 'ok' : 'bad'}">${L.lab ? '' : ok ? '✓' : '✗'}</td></tr>`; });
+    box.innerHTML = html + '</table>';
+  }
+}
+$('cases').addEventListener('click', e => { const el = e.target.closest('[data-n]'); if(!el) return; probe = +el.dataset.n; refresh(); });
+
+/* ================= flow ================= */
+function refresh(){
+  const L = LEVELS[level];
+  drawNet(); drawPlot(); drawCases();
+  const n = countNonZero(P), good = L.lab ? 0 : L.cases.filter(x => passes(L, P, x)).length;
+  $('budget').textContent = L.lab ? `${n} non-zero` : `${n} non-zero · par ${L.par}`;
+  $('status').innerHTML = L.lab ? 'Free play: no tests to pass.' : `<b>${good}</b> of ${L.cases.length} cases correct`;
+  if(!L.lab && !solved && good === L.cases.length) win();
+}
+function change(v){
+  const L = LEVELS[level], q = params(L)[sel], before = getP(q);
+  setP(q, v); if(getP(q) === before) return;
+  ping(330 + (getP(q) + 3)*60, .05);
+  if(solved && !allPass(L, P)) solved = false;         // tinkering after a win can break it again
+  refresh();
+}
+$('slider').addEventListener('input', e => change(+e.target.value));
+$('minus').addEventListener('click', () => change(getP(params(LEVELS[level])[sel]) - .5));
+$('plus').addEventListener('click', () => change(getP(params(LEVELS[level])[sel]) + .5));
+$('zero').addEventListener('click', () => { P = blank(LEVELS[level]); solved = false; ping(220, .08); refresh(); });
+function loadLevel(n){
+  level = n; const L = LEVELS[n];
+  P = blank(L); sel = 0; probe = 0; solved = false; hintStep = 0;
+  $('lvName').textContent = L.lab ? '🧪 ' + L.name : `${n+1}. ${L.name}`;
+  $('goal').textContent = L.lab ? 'Free play' : 'Target: ' + L.goal;
+  $('lesson').innerHTML = L.lesson;
+  $('hintBtn').style.display = L.lab ? 'none' : '';
+  $('hintBtn').textContent = '💡 Hint';
+  $('overlay').classList.add('hidden');
+  try{ localStorage.setItem('weightsmithLevel', n); }catch(e){}
+  refresh();
+}
+$('hintBtn').addEventListener('click', () => {
+  const L = LEVELS[level];
+  if(hintStep === 0){ hintStep = 1; $('lesson').innerHTML = L.lesson + `<span class="hintline">💡 ${L.hint}</span>`; $('hintBtn').textContent = '👀 Show an answer'; }
+  else { hintStep = 2; P = fromSol(L); solved = true; toast('One way to do it'); refresh(); }   // revealed: no stars for this
+});
+function win(){
+  solved = true;
+  const L = LEVELS[level], n = countNonZero(P), s = n <= L.par ? 3 : n <= L.par + 3 ? 2 : 1;
+  if(!(stars[level] >= s)){ stars[level] = s; try{ localStorage.setItem('weightsmithStars', JSON.stringify(stars)); }catch(e){} }
+  [523,659,784,1047].forEach((f,i) => ping(f, .14, i*.08));
+  toast(n < L.par ? 'Under par!! 🤯' : s === 3 ? 'Elegant! ✨' : 'It works!');
+  const next = level + 1, here = level;
+  setTimeout(() => solved && level === here && showCard(`
+    <div class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</div>
+    <h2>${L.name}: programmed</h2>
+    <p>You used <b>${n}</b> non-zero weight${n===1?'':'s'}. Par is ${L.par}.${n < L.par ? ' You beat the best known answer!' : s < 3 ? ' It can be done with fewer: a zero weight is a wire you did not need.' : ''}</p>`,
+    [{label: LEVELS[next].lab ? 'Open the lab 🧪' : 'Next level', go:() => loadLevel(next)},
+     {label: s < 3 ? 'Tidy it up' : 'Keep tinkering', go:() => $('overlay').classList.add('hidden'), plain:true}]), 900);
+}
+function showCard(html, buttons){
+  const card = $('card'); card.innerHTML = html;
+  const row = document.createElement('div'); row.className = 'row';
+  for(const b of buttons){ const el = document.createElement('button'); el.className = 'btn' + (b.plain ? '' : ' go'); el.textContent = b.label; el.addEventListener('click', b.go); row.appendChild(el); }
+  card.appendChild(row); $('overlay').classList.remove('hidden');
+}
+function showLevels(){
+  const card = $('card');
+  card.innerHTML = `<h2>Levels</h2><p><b style="color:#19F0FF">One neuron</b> · <b style="color:#FF2BD6">hidden layers</b> · <b style="color:#39FF88">ReLU arithmetic</b></p>`;
+  const grid = document.createElement('div'); grid.className = 'lvgrid';
+  LEVELS.forEach((L, n) => { const b = document.createElement('button'); b.className = 'lv c' + L.ch;
+    b.innerHTML = (L.lab ? '🧪' : n+1) + `<small>${L.lab ? 'lab' : '★'.repeat(stars[n]||0)}</small>`; b.setAttribute('aria-label', L.name);
+    b.addEventListener('click', () => loadLevel(n)); grid.appendChild(b); });
+  card.appendChild(grid);
+  const close = document.createElement('button'); close.className = 'btn'; close.style.marginTop = '12px'; close.textContent = 'Close';
+  close.addEventListener('click', () => $('overlay').classList.add('hidden')); card.appendChild(close);
+  $('overlay').classList.remove('hidden');
+}
+$('levelsBtn').addEventListener('click', showLevels);
+addEventListener('keydown', e => {
+  if(!$('overlay').classList.contains('hidden')) return;
+  const n = params(LEVELS[level]).length, k = e.key;
+  if(k === 'ArrowRight' || k === '+' || k === '='){ e.preventDefault(); $('plus').click(); }
+  else if(k === 'ArrowLeft' || k === '-'){ e.preventDefault(); $('minus').click(); }
+  else if(k === 'ArrowDown' || (k === 'Tab' && !e.shiftKey)){ e.preventDefault(); sel = (sel + 1) % n; refresh(); }
+  else if(k === 'ArrowUp' || (k === 'Tab' && e.shiftKey)){ e.preventDefault(); sel = (sel + n - 1) % n; refresh(); }
+  else if(k === '0'){ change(0); }
+});
+
+/* ================= go ================= */
+let startAt = 0;
+try{ startAt = Math.max(0, Math.min(LEVELS.length-1, +localStorage.getItem('weightsmithLevel') || 0)); }catch(e){}
+loadLevel(startAt);
+showCard(`<div class="big">🧠🔧</div><h2>Weightsmith</h2>
+  <p>Neural networks usually <b>learn</b> their weights. Here nothing learns. <b>You</b> set every weight by hand until the network computes what the level asks.</p>
+  <p>Tap a number on the network, then drag the slider. Watch the tests turn green.</p>`,
+  [{label:'Start', go:() => { $('overlay').classList.add('hidden'); ping(523,.08); ping(784,.1,.08); }}]);
+</script>
+</body>
+</html>

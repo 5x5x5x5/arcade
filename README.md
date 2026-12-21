@@ -167,6 +167,28 @@ Controls: `←` `→` turn, `↑` thrust, Space fire, `V` map, `P` pause; a touc
 Knobs at the top of the `<script>`: `ARENA`, ship handling (`SHIP_ACC`, `SHIP_MAX`,
 `TURN`), `BULLET_V`, and the rock tables `ROCK_R`, `ROCK_V`, `ROCK_PTS`.
 
+## Weightsmith (`weightsmith/`)
+
+A puzzle game about weight-space programming: making a neural network compute
+something by setting its weights by hand, with no training at all.
+
+- Tap any weight or bias on the network, then drag the slider (steps of 0.5, from −3
+  to 3). The tests update live, and tapping a test case shows the value at every neuron.
+- **One neuron** (levels 1–8): Wire, Not, And, Or, Nand, a veto, Majority and a
+  comparator. A plot shows the neuron for what it is, a straight line cutting the plane.
+- **Hidden layers** (9–12): Xor, which no single neuron can do, then equality,
+  exactly-one-of-three and parity, built from invented features.
+- **ReLU arithmetic** (13–16): absolute value, clamp, max and a tent, drawn against
+  the target curve. Each ReLU is one bend.
+- Level 17 is a free-play lab with three hidden neurons.
+- Stars reward tidy programs: par is the fewest non-zero weights that can do the job.
+  Pars for levels 1–10 were found by exhaustive search; 11 and 12 are best known.
+- A hint button gives a nudge, then a full answer (which earns no stars).
+- Keys: `←` `→` change the value, `↑` `↓` or Tab pick a weight, `0` zeroes it.
+
+Levels are data in the `LEVELS` array: network shape, activation, test cases, a target
+function, and one reference answer. Pars live in the `PAR` table beside it.
+
 ## Deploying
 
 GitHub Pages serves the repo root of `main` as-is, so every push to `main` republishes the
