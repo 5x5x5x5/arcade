@@ -48,6 +48,8 @@
   #net{ display:block; width:100%; height:auto; touch-action:manipulation; }
   #net text{ font-family:'Fredoka',sans-serif; font-weight:600; pointer-events:none; }
   #net .hit{ cursor:pointer; }
+  #work{ font-family:'Fredoka',sans-serif; font-weight:500; font-size:.8rem; line-height:1.5; color:var(--text); text-align:center; border-top:1px solid #19F0FF22; padding-top:4px; }
+  #work b{ color:var(--gold); font-weight:600; } #work .fire{ color:var(--ok); } #work .quiet{ color:#8a8fb8; }
   #tuner{ display:flex; align-items:center; gap:8px; margin-top:6px; flex-wrap:wrap; justify-content:center; }
   #tuner .what{ font-family:'Fredoka',sans-serif; font-weight:600; font-size:.9rem; color:var(--gold); flex-basis:100%; text-align:center; min-height:1.2em; }
   #tuner input[type=range]{ flex:1; min-width:150px; accent-color:var(--hot); height:28px; }
@@ -123,6 +125,7 @@
 <main>
   <div class="panel">
     <svg id="net" viewBox="0 0 360 230" role="img" aria-label="The network. Tap a weight or bias to select it."></svg>
+    <div id="work"></div>
     <div id="tuner">
       <div class="what" id="what"></div>
       <button class="btn" id="minus" aria-label="Decrease">−</button>
@@ -180,7 +183,7 @@ const LEVELS = [
   { ch:1, name:'Nand', goal:'OUT = not (A and B)', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>1-(x[0]&x[1]),
     sol:{V:[-1,-1], c:1.5},
     lesson:'Flip every sign of <b>And</b> and you light the other side of the same line. NAND alone can build any logic circuit, so one neuron is already a universal part.',
-    hint:'Take your And answer and negate both weights and the bias.' },
+    hint:'Take your And answer and negate both weights and the bias. If a corner lands exactly on the line it will not fire, so nudge the bias by 0.5.' },
   { ch:1, name:'A but not B', goal:'OUT = A and not B', ins:['A','B'], hid:0, out:'step', view:'plane', cases:B2, f:x=>x[0]&(1-x[1]),
     sol:{V:[1,-1], c:-.5},
     lesson:'Mixed signs tilt the line the other way. One input <b>votes for</b>, the other <b>vetoes</b>.',
@@ -264,10 +267,10 @@ function setP(q, v){ v = Math.max(-3, Math.min(3, Math.round(v*2)/2)); if(q.t ==
 const countNonZero = p => [...p.W.flat(), ...p.B, ...p.V, p.c].filter(v => v !== 0).length;
 const passes = (L, p, x) => Math.abs(run(L, p, x).out - L.f(x)) < 1e-6;
 const allPass = (L, p) => !L.lab && L.cases.every(x => passes(L, p, x));
-// Par is the fewest non-zero weights that can do the job. Levels 1-10 were checked by exhaustive
-// search; 11 and 12 are too big to search, so theirs is the best known and might be beaten.
+// Par is the fewest non-zero weights that can do the job, over the slider's full range. Levels 1-12
+// come from an exact search over what each neuron can compute; 13-16 from counting the bends needed.
 // The reference answers (sol) follow the hints, which are clearer but not always the tidiest.
-const PAR = [1, 2, 3, 2, 3, 2, 4, 2, 6, 7, 9, 14, 4, 5, 5, 8];
+const PAR = [1, 2, 3, 2, 3, 2, 4, 2, 6, 7, 9, 10, 4, 5, 5, 8];
 LEVELS.forEach((L, n) => { L.par = L.lab ? 0 : PAR[n]; });
 
 /* ================= persistence, sound, toast ================= */
@@ -291,11 +294,29 @@ function toast(msg){ toastEl.textContent = msg; toastEl.classList.add('show'); c
 
 /* ================= drawing the network (SVG) ================= */
 const fmt = v => (v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : Math.abs(v));
-const fmtOut = v => Math.abs(v - Math.round(v)) < 1e-9 ? fmt(Math.round(v)) : (v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+// Every value in these networks is a multiple of 1/8, so three decimals is exact: never round what is shown.
+const fmtOut = v => (v < 0 ? '−' : '') + parseFloat(Math.abs(v).toFixed(3));
 function layout(L){
   const ys = (n, top=34, bot=188) => Array.from({length:n}, (_, i) => n === 1 ? 111 : top + (bot - top)*i/(n-1));
   const nin = L.ins.length;
   return { xin: 44, xh: 182, xo: 318, yin: ys(nin, nin === 2 ? 62 : 34, nin === 2 ? 160 : 188), yh: ys(L.hid, L.hid === 2 ? 58 : 34, L.hid === 2 ? 164 : 188), yo: 111 };
+}
+// The arithmetic behind the diagram, written out for the case being probed.
+function drawWork(L, x, r){
+  const sum = (ws, vals, b) => {
+    const parts = ws.map((w, i) => w === 0 ? '' : `${fmt(w)}×${fmtOut(vals[i])}`).filter(Boolean);
+    if(b !== 0 || !parts.length) parts.push(fmt(b));
+    return parts.join(' + ').replace(/\+ −/g, '− ');
+  };
+  const line = (name, ws, vals, b, kind) => {
+    const z = ws.reduce((s, w, i) => s + w*vals[i], b);
+    const end = kind === 'lin' ? '' : kind === 'relu' ? (z > 0 ? ' → <span class="fire">passes ' + fmtOut(z) + '</span>' : ' → <span class="quiet">0</span>')
+      : z > 0 ? ' → <span class="fire">fires, 1</span>' : ` → <span class="quiet">${z === 0 ? 'not above 0, so 0' : '0'}</span>`;
+    return `<div>${name} = ${sum(ws, vals, b)} = <b>${fmtOut(z)}</b>${end}</div>`;
+  };
+  $('work').innerHTML = `<div>Showing ${L.ins.map((n, i) => `${n} = ${fmtOut(x[i])}`).join(', ')}</div>`
+    + P.W.map((row, j) => line('H'+(j+1), row, x, P.B[j], L.act)).join('')
+    + line('OUT', P.V, L.hid ? r.h : x, P.c, L.out);
 }
 function drawNet(){
   const L = LEVELS[level], G = layout(L), list = params(L), x = L.cases[probe] || L.cases[0], r = run(L, P, x);
@@ -315,7 +336,7 @@ function drawNet(){
   const node = (cx, cy, name, val, kind) => {
     const lit = kind !== 'in' ? val > 0 : val !== 0, col = kind === 'out' ? '#FFE94A' : kind === 'in' ? '#D9F9FF' : '#19F0FF';
     nodes += `<circle cx="${cx}" cy="${cy}" r="19" fill="${lit ? col + '33' : '#0A0618'}" stroke="${col}" stroke-width="2.5"/>
-      <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="14" fill="#fff">${fmtOut(val)}</text>
+      <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="${fmtOut(val).length > 4 ? 10.5 : 14}" fill="#fff">${fmtOut(val)}</text>
       <text x="${cx}" y="${cy-25}" text-anchor="middle" font-size="11" fill="${col}">${name}</text>`;
   };
   let n = 0;
@@ -333,6 +354,7 @@ function drawNet(){
   for(let i=0; i<L.ins.length; i++) node(G.xin, G.yin[i], L.ins[i], x[i], 'in');
   node(G.xo, G.yo, 'OUT', r.out, 'out');
   $('net').innerHTML = edges + nodes + chips;
+  drawWork(L, x, r);
   const q = list[sel];
   $('what').textContent = q.label; $('slider').value = getP(q); $('val').textContent = fmt(getP(q));
 }
@@ -348,14 +370,29 @@ function drawPlot(){
   plot.style.display = (L.view === 'plane' || L.view === 'curve') ? 'block' : 'none';
   if(L.view === 'plane'){
     // every point of the plane, lit where the network fires: the decision boundary made visible
-    const lo = -.45, hi = 1.45, S = 200, ox = (W - S)/2, oy = 8, N = 50, cs = S/N;
+    const lo = -.45, hi = 1.45, S = 200, ox = (W - S)/2, oy = 8, N = 100, cs = S/N;
     const X = v => ox + (v - lo)/(hi - lo)*S, Y = v => oy + S - (v - lo)/(hi - lo)*S;
     pc.fillStyle = '#0A0618'; pc.fillRect(ox, oy, S, S);
     pc.fillStyle = '#19F0FF40';
     for(let a=0; a<N; a++) for(let b=0; b<N; b++){
       const va = lo + (a + .5)/N*(hi - lo), vb = lo + (b + .5)/N*(hi - lo);
-      if(run(L, P, [va, vb]).out > 0) pc.fillRect(ox + a*cs, oy + S - (b+1)*cs, cs + .5, cs + .5);
+      if(run(L, P, [va, vb]).out > 0) pc.fillRect(ox + a*cs, oy + S - (b+1)*cs, cs, cs);
     }
+    // each neuron's own line, w1·a + w2·b + bias = 0, drawn exactly
+    const LC = ['#FFE94A', '#FF8A1F', '#C45BFF'];
+    const ruler = (w, b, col, name) => {
+      if(!w[0] && !w[1]) return;                                  // no weights: no line
+      const pts = [], add = (u, v) => { if(u >= lo-1e-9 && u <= hi+1e-9 && v >= lo-1e-9 && v <= hi+1e-9 && !pts.some(q => Math.hypot(q[0]-u, q[1]-v) < 1e-6)) pts.push([u, v]); };
+      if(w[1]) for(const u of [lo, hi]) add(u, -(w[0]*u + b)/w[1]);
+      if(w[0]) for(const v of [lo, hi]) add(-(w[1]*v + b)/w[0], v);
+      if(pts.length < 2) return;
+      pc.strokeStyle = col; pc.lineWidth = 2; pc.setLineDash(name ? [6, 4] : []);
+      pc.beginPath(); pc.moveTo(X(pts[0][0]), Y(pts[0][1])); pc.lineTo(X(pts[1][0]), Y(pts[1][1])); pc.stroke(); pc.setLineDash([]);
+      if(name){ const e = pts[0][0] <= pts[1][0] ? pts[0] : pts[1], o = e === pts[0] ? pts[1] : pts[0], k = .09;
+        pc.fillStyle = col; pc.font = '600 11px Fredoka, sans-serif'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
+        pc.fillText(name, X(e[0] + (o[0]-e[0])*k) + 8, Y(e[1] + (o[1]-e[1])*k) - 8); }
+    };
+    if(L.hid) P.W.forEach((w, j) => ruler(w, P.B[j], LC[j], 'H'+(j+1))); else ruler(P.V, P.c, '#FFE94A', '');
     pc.strokeStyle = '#19F0FF66'; pc.lineWidth = 1; pc.strokeRect(ox, oy, S, S);
     pc.font = '600 12px Fredoka, sans-serif'; pc.textAlign = 'center'; pc.textBaseline = 'middle';
     L.cases.forEach((x, n) => {
@@ -374,12 +411,23 @@ function drawPlot(){
     const X = v => 16 + (v - x0)/(x1 - x0)*(W - 32), Y = v => H - 16 - (v - y0)/(y1 - y0)*(H - 32);
     pc.strokeStyle = '#19F0FF33'; pc.lineWidth = 1;
     pc.beginPath(); pc.moveTo(X(x0), Y(0)); pc.lineTo(X(x1), Y(0)); pc.moveTo(X(0), Y(y0)); pc.lineTo(X(0), Y(y1)); pc.stroke();
+    const bends = P.W.map((w, j) => w[0] ? -P.B[j]/w[0] : x0).concat([0, 1, 2]).filter(v => v > x0 && v < x1);
+    const samples = Array.from({length:121}, (_, k) => x0 + (x1 - x0)*k/120).concat(bends).sort((p, q) => p - q);
     const curve = (fn, col, dash, lw) => { pc.strokeStyle = col; pc.lineWidth = lw; pc.setLineDash(dash); pc.beginPath();
-      for(let s=0; s<=120; s++){ const v = x0 + (x1 - x0)*s/120, y = Math.max(y0 - 1, Math.min(y1 + 1, fn(v))); s ? pc.lineTo(X(v), Y(y)) : pc.moveTo(X(v), Y(y)); } pc.stroke(); pc.setLineDash([]); };
+      samples.forEach((v, k) => k ? pc.lineTo(X(v), Y(fn(v))) : pc.moveTo(X(v), Y(fn(v)))); pc.stroke(); pc.setLineDash([]); };
+    pc.save(); pc.beginPath(); pc.rect(0, Y(y1), W, Y(y0) - Y(y1)); pc.clip();
     curve(v => L.f([v]), '#FFE94A', [6, 5], 2.5);
     curve(v => run(L, P, [v]).out, '#19F0FF', [], 2.5);
-    L.cases.forEach((x, n) => { const ok = passes(L, P, x), y = Math.max(y0, Math.min(y1, run(L, P, x).out));
-      pc.beginPath(); pc.arc(X(x[0]), Y(y), n === probe ? 5.5 : 3.5, 0, 6.2832); pc.fillStyle = ok ? '#39FF88' : '#FF2BD6'; pc.fill(); });
+    pc.restore();
+    L.cases.forEach((x, n) => {
+      const ok = passes(L, P, x), v = run(L, P, x).out, r = n === probe ? 5.5 : 3.5;
+      pc.fillStyle = ok ? '#39FF88' : '#FF2BD6'; pc.beginPath();
+      if(v > y1 || v < y0){                                        // off the scale: an arrow, not a dot in the wrong place
+        const up = v > y1, ye = up ? Y(y1) : Y(y0), d = up ? 1 : -1;
+        pc.moveTo(X(x[0]), ye - d*2); pc.lineTo(X(x[0]) - r - 1, ye + d*7); pc.lineTo(X(x[0]) + r + 1, ye + d*7); pc.closePath();
+      } else pc.arc(X(x[0]), Y(v), r, 0, 6.2832);
+      pc.fill();
+    });
     pc.font = '600 11px Fredoka, sans-serif'; pc.textBaseline = 'top'; pc.textAlign = 'left';
     pc.fillStyle = '#FFE94A'; pc.fillText('- - target', 20, 6); pc.fillStyle = '#19F0FF'; pc.fillText('— yours', 92, 6);
   }
@@ -405,12 +453,13 @@ function drawCases(){
     }
     box.innerHTML = html + `</div><div class="axis">${L.ins[0]} → across (0–3) · ${L.ins[1]} ↑ up (0–3) · each cell shows your output</div>`;
   } else if(L.view === 'curve'){
-    box.innerHTML = `<div class="axis">Tap the graph to probe a point. Dots are the test points.</div>`;
+    box.innerHTML = `<div class="axis">Tap the graph to probe a point. Dots are test points; arrows mean your output is off the scale.</div>`;
   } else {
     let html = `<table><tr>${L.ins.map(n => `<th>${n}</th>`).join('')}<th>want</th><th>got</th><th></th></tr>`;
     L.cases.forEach((x, n) => { const got = run(L, P, x).out, ok = L.lab || passes(L, P, x);
       html += `<tr class="case ${n === probe ? 'probe' : ''}" data-n="${n}">${x.map(v => `<td>${v}</td>`).join('')}<td>${L.lab ? '·' : L.f(x)}</td><td class="${ok ? 'ok' : 'bad'}">${got}</td><td class="${ok ? 'ok' : 'bad'}">${L.lab ? '' : ok ? '✓' : '✗'}</td></tr>`; });
-    box.innerHTML = html + '</table>';
+    const tie = L.view === 'plane' && !L.hid && (P.V[0] || P.V[1]) && L.cases.some(x => run(L, P, x).z === 0);
+    box.innerHTML = (L.view === 'plane' ? `<div class="axis">Shading is where <b>your</b> network fires. Numbers are ${L.lab ? 'its output' : 'the <b>target</b>'}${L.lab ? '' : '; a green ring means they agree'}.${L.hid ? ' Dashed lines are the hidden neurons.' : ''}${tie ? '<br>A corner exactly on the line has a sum of 0, so it does not fire.' : ''}</div>` : '') + html + '</table>';
   }
 }
 $('cases').addEventListener('click', e => { const el = e.target.closest('[data-n]'); if(!el) return; probe = +el.dataset.n; refresh(); });
@@ -437,7 +486,7 @@ $('plus').addEventListener('click', () => change(getP(params(LEVELS[level])[sel]
 $('zero').addEventListener('click', () => { P = blank(LEVELS[level]); solved = false; ping(220, .08); refresh(); });
 function loadLevel(n){
   level = n; const L = LEVELS[n];
-  P = blank(L); sel = 0; probe = 0; solved = false; hintStep = 0;
+  P = blank(L); sel = 0; probe = L.lab ? 3 : Math.max(0, L.cases.findIndex(x => L.f(x) !== 0)); solved = false; hintStep = 0;
   $('lvName').textContent = L.lab ? '🧪 ' + L.name : `${n+1}. ${L.name}`;
   $('goal').textContent = L.lab ? 'Free play' : 'Target: ' + L.goal;
   $('lesson').innerHTML = L.lesson;
@@ -462,7 +511,7 @@ function win(){
   setTimeout(() => solved && level === here && showCard(`
     <div class="stars">${'★'.repeat(s)}${'☆'.repeat(3-s)}</div>
     <h2>${L.name}: programmed</h2>
-    <p>You used <b>${n}</b> non-zero weight${n===1?'':'s'}. Par is ${L.par}.${n < L.par ? ' You beat the best known answer!' : s < 3 ? ' It can be done with fewer: a zero weight is a wire you did not need.' : ''}</p>`,
+    <p>You used <b>${n}</b> non-zero weight${n===1?'':'s'}. Par is ${L.par}.${n < L.par ? ' That should be impossible. Nice.' : s < 3 ? ' It can be done with fewer: a zero weight is a wire you did not need.' : ''}</p>`,
     [{label: LEVELS[next].lab ? 'Open the lab 🧪' : 'Next level', go:() => loadLevel(next)},
      {label: s < 3 ? 'Tidy it up' : 'Keep tinkering', go:() => $('overlay').classList.add('hidden'), plain:true}]), 900);
 }

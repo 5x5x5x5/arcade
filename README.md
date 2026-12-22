@@ -182,7 +182,8 @@ something by setting its weights by hand, with no training at all.
   the target curve. Each ReLU is one bend.
 - Level 17 is a free-play lab with three hidden neurons.
 - Stars reward tidy programs: par is the fewest non-zero weights that can do the job.
-  Pars for levels 1–10 were found by exhaustive search; 11 and 12 are best known.
+  Pars for levels 1–12 come from an exact search over the slider's full range.
+- The arithmetic for the case being probed is written out under the network.
 - A hint button gives a nudge, then a full answer (which earns no stars).
 - Keys: `←` `→` change the value, `↑` `↓` or Tab pick a weight, `0` zeroes it.
 
@@ -197,7 +198,7 @@ puzzles are about **weight sharing**, where a few hand-set numbers are reused ev
 - **Convolution** (levels 1–7). One 3×3 kernel runs at every pixel of a 16×16 image:
   copy, shift, edge detection, centre-surround, dilation and erosion. Level 7 is one
   step of Conway's Game of Life from two kernels and an output neuron (23 weights,
-  5,120 connections), with a Run button that feeds the network its own output beside
+  4,744 connections), with a Run button that feeds the network its own output beside
   the real rule.
 - **Recurrent** (8–12). One cell reused at every time step: echo, a latch, a counter
   (the latch's weights on a ReLU), a two-in-a-row detector, and running parity.

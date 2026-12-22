@@ -166,6 +166,8 @@
    ===================================================================================== */
 const $ = id => document.getElementById(id);
 const fmt = v => (v < 0 ? '−' : '') + (Math.abs(v) % 1 ? Math.abs(v).toFixed(1) : Math.abs(v));
+// Table cells are small: two decimals, marked ≈ whenever that is not the exact value.
+const fmtCell = v => { const a = Math.abs(v), r = parseFloat(a.toFixed(2)), sg = v < 0 ? '−' : ''; return a >= 1000 ? sg + a.toExponential(0).replace('+', '') : (Math.abs(r - a) > 1e-9 ? '≈' : '') + sg + r; };
 const step = z => z > 0 ? 1 : 0;
 function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; }; }
 
@@ -209,7 +211,8 @@ const BITS = ['0010011010','1101000111','0000101100','1111011010'].map(s => [...
 // s: shape 0 ● 1 ■ 2 ▲      c: colour index
 const tok = str => str.trim().split(/\s+/).map(t => ({ s:'osa'.indexOf(t[0]), c:+t[1] }));
 const SHAPES = ['●','■','▲'], SNAME = ['circle','square','triangle'];
-const COLORS = ['#FF4D6D','#FFE94A','#39FF88','#19F0FF','#C45BFF','#FF8A1F'];
+// Eight colours, and no row repeats one: a matching colour always means the right token was read.
+const COLORS = ['#FF3B5C','#FFE94A','#39FF88','#19F0FF','#B44DFF','#FF8A1F','#FFFFFF','#3563FF'];
 
 /* ================= levels ================= */
 const all = v => Array(9).fill(v);
@@ -261,15 +264,15 @@ const LEVELS = [
 
   /* ---------- attention ---------- */
   { arch:'att', name:'Look left', goal:'Each token takes the colour of the token before it',
-    rows:['o0 s1 a2 o3 s4 a5 o1 s0', 'a3 a3 o5 s2 o0 o4 s1 a2', 's5 o1 o2 a0 s3 a4 o5 s2'].map(tok), f:r => r.map((t, i) => r[Math.max(0, i-1)].c), sol:{'p-1':1},
+    rows:['o0 s1 a2 o3 s4 a5 o6 s7', 'a3 a7 o5 s2 o0 o4 s1 a6', 's5 o1 o2 a0 s3 a4 o7 s6'].map(tok), f:r => r.map((t, i) => r[Math.max(0, i-1)].c), sol:{'p-1':1},
     lesson:'<b>Attention</b> is the heart of a transformer. Every token scores every other token and reads from the winner. You set the score table, and it is shared by all tokens. Scores can depend on <b>position</b>: how far away, and which side. Make everyone read their left-hand neighbour. (Ties go to the nearest token, itself first.)',
     hint:'Raise the −1 position score above the others.' },
   { arch:'att', name:'Find the triangle', goal:'Every token takes the colour of the ▲',
-    rows:['o0 s1 o3 s4 o5 a2 o1 s0', 'a3 o1 o5 s2 o0 o4 s1 s2', 's5 o1 o2 s0 s3 o4 o5 a1'].map(tok), f:r => { const c = r.find(t => t.s === 2).c; return r.map(() => c); }, sol:{q02:1, q12:1, q22:1},
+    rows:['o0 s1 o3 s4 o5 a2 o6 s7', 'a3 o1 o5 s2 o0 o4 s7 s6', 's5 o6 o2 s0 s3 o4 o7 a1'].map(tok), f:r => { const c = r.find(t => t.s === 2).c; return r.map(() => c); }, sol:{q02:1, q12:1, q22:1},
     lesson:'Scores can also depend on <b>content</b>: what the reader is, and what it is looking at. This is the trick position alone cannot do: fetch something from <b>wherever it happens to be</b>.',
     hint:'In the content table, raise the whole ▲ column: every reader likes triangles.' },
   { arch:'att', name:'Nearest square', goal:'Circles take the colour of the nearest ■ on their left; everything else keeps its own',
-    rows:['s1 o0 a2 o3 s4 a5 o1 o0', 'o3 s0 s5 o2 a1 a4 o1 s2', 's2 a0 o1 o4 a3 s5 a1 o0'].map(tok),
+    rows:['s1 o0 a2 o3 s4 a5 o6 o7', 'o3 s0 s5 o2 a1 a4 o6 s7', 's2 a0 o1 o4 a3 s5 a6 o7'].map(tok),
     f:r => r.map((t, i) => { if(t.s !== 0) return t.c; for(let j=i-1; j>=0; j--) if(r[j].s === 1) return r[j].c; return t.c; }),
     sol:{p0:2, 'p-1':1.5, 'p-2':1, 'p-3':.5, q01:2},
     lesson:'Real attention heads <b>add</b> the two kinds of score. Content says <i>what</i> to look for; position breaks the tie towards <i>near and to the left</i>, and keeps everyone else looking at themselves. Researchers find heads like this inside trained language models.',
@@ -358,7 +361,7 @@ const allPass = (L, p) => { const s = score(L, p); return s.good === s.total; };
 function scaleOf(L, long){
   const w = list.length;
   if(L.arch === 'cnn'){
-    const neurons = L.ch*N*N + (L.ch > 1 ? N*N : 0), conns = L.ch*N*N*9 + (L.ch > 1 ? N*N*2 : 0);
+    const neurons = L.ch*N*N + (L.ch > 1 ? N*N : 0), conns = L.ch*(3*N - 2)**2 + (L.ch > 1 ? N*N*2 : 0);   // stencil cells that hang off the image are not connections
     return long ? `${w} weights became ${neurons} neurons and ${conns} connections` : `${w} weights → ${conns} connections`;
   }
   if(L.arch === 'rnn') return long ? `${w} weights, reused at each of ${L.seqs[0].length} time steps` : `${w} weights × ${L.seqs[0].length} steps`;
@@ -429,7 +432,7 @@ function drawView(){
     box.appendChild(tabs);
     const row = document.createElement('div'); row.style.cssText = 'display:flex; gap:6px; justify-content:center; flex-wrap:wrap';
     if(running){
-      row.appendChild(imgCanvas(running.grid, `your network, step ${running.n}`));
+      row.appendChild(imgCanvas(running.grid, `your network, step ${running.n}`, running.truth));
       row.appendChild(imgCanvas(running.truth, 'real Life, same step', null));
     } else {
       const img = imgs[tab], got = cnnRun(L, P, img), want = cnnWant(L, img);
@@ -442,7 +445,7 @@ function drawView(){
   } else if(L.arch === 'rnn'){
     for(const xs of L.seqs){
       const r = rnnRun(L, P, xs), want = L.f(xs), t = document.createElement('table'); t.className = 'seq';
-      const line = (name, vals, cls) => `<tr><th>${name}</th>${vals.map((v, i) => `<td class="${typeof cls === 'function' ? cls(v, i) : cls}">${fmt(Math.round(v*10)/10)}</td>`).join('')}</tr>`;
+      const line = (name, vals, cls) => `<tr><th>${name}</th>${vals.map((v, i) => `<td class="${typeof cls === 'function' ? cls(v, i) : cls}">${fmtCell(v)}</td>`).join('')}</tr>`;
       let html = line('input', xs, v => v ? 'on' : '');
       for(let j=0; j<L.H; j++) html += line('H'+(j+1), r.hs.map(h => h[j]), 'hid');
       html += line('output', r.out, (v, i) => Math.abs(v - want[i]) < 1e-9 ? 'ok' : 'bad');
